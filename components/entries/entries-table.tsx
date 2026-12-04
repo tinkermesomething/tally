@@ -1,8 +1,8 @@
 "use client";
 
 import { parsePounds } from "@/lib/money-input";
-import { useMemo, useState, useTransition } from "react";
-import { Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { ChevronDown, Trash2 } from "lucide-react";
 import { editExpenseEntry, removeExpenseEntry, editIncomeTransaction, removeIncomeTransaction } from "@/app/grid/actions";
 import { formatPence } from "@/lib/money";
 import { formatDate } from "@/lib/date-format";
@@ -12,16 +12,41 @@ import { amountText, fuzzyScore } from "@/lib/fuzzy";
 import { FIELD_COLOR } from "@/lib/field-colors";
 import { EntryTagsControl } from "@/components/entries/entry-tags-control";
 import { SplitExpenseDialog } from "@/components/entries/split-expense-dialog";
+import { ReclassifyDialog, type ReclassifyLists } from "@/components/entries/reclassify-dialog";
+import { RuleDialog, type RuleContext } from "@/components/review/rule-dialog";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { expenseToEntryRow } from "@/lib/entry-row";
 import { cn } from "@/lib/utils";
 
 type Filter = "all" | "income" | "expense";
 
-export function EntriesTable({ entries, categories }: { entries: EntryRow[]; categories: { id: number; name: string }[] }) {
+const keyOf = (r: EntryRow) => `${r.kind}-${r.id}`;
+
+export function EntriesTable({
+  entries,
+  categories,
+  incomeSources,
+  people,
+  buckets,
+  accounts,
+}: {
+  entries: EntryRow[];
+  buckets: { id: number; name: string }[];
+  accounts: { id: number; name: string }[];
+} & ReclassifyLists) {
   const { currency, dateFormat } = useAppSettings();
   const [rows, setRows] = useState(entries);
   const [, startTransition] = useTransition();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [moving, setMoving] = useState<EntryRow[] | null>(null);
+  const [ruleContext, setRuleContext] = useState<RuleContext | null>(null);
+  const ruleCount = useRef(0);
+
+  // Moving entries changes names, months and tags on the server: take the fresh list.
+  useEffect(() => setRows(entries), [entries]);
 
   const filtered = useMemo(() => (filter === "all" ? rows : rows.filter((r) => r.kind === filter)), [rows, filter]);
 
@@ -69,24 +94,16 @@ export function EntriesTable({ entries, categories }: { entries: EntryRow[]; cat
     });
   }
 
-  function expenseRowToEntryRow(row: ExpenseEntryRow): EntryRow {
-    return {
-      id: row.id,
-      kind: "expense",
-      label: row.categoryName,
-      year: row.year,
-      month: row.month,
-      amountPence: -row.amountPence,
-      note: row.note,
-      entryDate: row.entryDate,
-      provisional: row.provisional,
-      debtPersonId: row.debtPersonId,
-      debtPersonName: row.debtPersonName,
-      savingsBucketId: row.savingsBucketId,
-      savingsBucketName: row.savingsBucketName,
-      sharedToHousehold: row.sharedToHousehold,
-      requiresDebtPerson: false,
-    };
+  // Bulk actions only touch ticked rows you can see.
+  const chosen = shown.filter((r) => selected.has(keyOf(r)));
+  const allChosen = shown.length > 0 && chosen.length === shown.length;
+
+  function toggle(entry: EntryRow) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(keyOf(entry))) next.add(keyOf(entry));
+      return next;
+    });
   }
 
   /** The action already did the real work (and re-queried the new rows fully
@@ -95,18 +112,54 @@ export function EntriesTable({ entries, categories }: { entries: EntryRow[]; cat
    * page reload. */
   function handleSplit(original: EntryRow, created: ExpenseEntryRow[]) {
     setRows((rs) => [
-      ...created.map(expenseRowToEntryRow),
+      ...created.map(expenseToEntryRow),
       ...rs.filter((r) => !(r.id === original.id && r.kind === "expense")),
     ]);
   }
 
   const filterLabel: Record<Filter, string> = { all: "All", income: "Incoming", expense: "Outgoing" };
 
+  // Outside the list: moving the last entry to another month empties the page
+  // while the window still has something to say.
+  const windows = (
+    <>
+      {moving && (
+        <ReclassifyDialog
+          entries={moving}
+          categories={categories}
+          incomeSources={incomeSources}
+          people={people}
+          onClose={(moved) => {
+            setMoving(null);
+            if (moved) setSelected(new Set());
+          }}
+          onMakeRule={(seed) => {
+            setMoving(null);
+            setSelected(new Set());
+            setRuleContext({
+              openId: ++ruleCount.current,
+              transaction: seed,
+              isIncome: seed.isIncome,
+              initialCategoryId: seed.isIncome ? "" : String(seed.targetId),
+              initialIncomeSourceId: seed.isIncome ? String(seed.targetId) : "",
+              initialTagDebt: seed.debtPersonId !== null,
+              initialPersonId: seed.debtPersonId === null ? "" : String(seed.debtPersonId),
+            });
+          }}
+        />
+      )}
+      <RuleDialog context={ruleContext} onClose={() => setRuleContext(null)} categories={categories} incomeSources={incomeSources} people={people} buckets={buckets} accounts={accounts} />
+    </>
+  );
+
   if (rows.length === 0) {
     return (
-      <p className="rounded-xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">
-        Nothing logged for this period.
-      </p>
+      <>
+        <p className="rounded-xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">
+          Nothing logged for this period.
+        </p>
+        {windows}
+      </>
     );
   }
 
@@ -143,10 +196,24 @@ export function EntriesTable({ entries, categories }: { entries: EntryRow[]; cat
         </span>
       )}
     </div>
+    {chosen.length > 0 && (
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-secondary px-3 py-2 text-sm">
+        <span className="mr-auto">{chosen.length} selected</span>
+        <Button size="sm" onClick={() => setMoving(chosen)}>
+          Change category
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => setSelected(new Set())}>
+          Clear
+        </Button>
+      </div>
+    )}
     <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border bg-muted text-left">
+            <th className="w-8 px-3 py-2">
+              <Checkbox checked={allChosen} onCheckedChange={() => setSelected(allChosen ? new Set() : new Set(shown.map(keyOf)))} aria-label="Select all entries" />
+            </th>
             <th className={`px-3 py-2 font-medium ${FIELD_COLOR.date}`}>Date</th>
             <th className={`px-3 py-2 font-medium ${FIELD_COLOR.category}`}>Category / Source</th>
             <th className={`px-3 py-2 text-right font-medium ${FIELD_COLOR.amount}`}>Amount</th>
@@ -158,16 +225,28 @@ export function EntriesTable({ entries, categories }: { entries: EntryRow[]; cat
         <tbody>
           {shown.length === 0 && (
             <tr>
-              <td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">
+              <td colSpan={7} className="px-3 py-6 text-center text-muted-foreground">
                 No entries match.
               </td>
             </tr>
           )}
           {shown.map((entry) => (
-            <tr key={`${entry.kind}-${entry.id}`} className={`row-line border-t border-border ${entry.provisional ? "bg-muted/40" : ""}`}>
+            <tr key={keyOf(entry)} className={`row-line border-t border-border ${entry.provisional ? "bg-muted/40" : ""}`}>
+              <td className="px-3 py-2">
+                <Checkbox checked={selected.has(keyOf(entry))} onCheckedChange={() => toggle(entry)} aria-label={`Select ${entry.label} on ${entry.entryDate}`} />
+              </td>
               <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{formatDate(entry.entryDate, dateFormat)}</td>
               <td className="px-3 py-2 font-medium">
-                {entry.label}
+                <button
+                  type="button"
+                  onClick={() => setMoving([entry])}
+                  title="Change where this is filed"
+                  aria-label={`Change category for ${entry.label} on ${entry.entryDate}`}
+                  className="-mx-1.5 inline-flex items-center gap-1 rounded-md border border-transparent px-1.5 py-0.5 text-left hover:border-input"
+                >
+                  {entry.label}
+                  <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
+                </button>
                 {entry.provisional && (
                   <span
                     className="ml-1.5 rounded-full border border-dashed border-muted-foreground/40 px-1.5 py-0.5 text-[0.65rem] font-normal text-muted-foreground"
@@ -233,7 +312,7 @@ export function EntriesTable({ entries, categories }: { entries: EntryRow[]; cat
         </tbody>
         <tfoot>
           <tr className="border-t border-border bg-secondary font-medium">
-            <td className="px-3 py-2" colSpan={2}>
+            <td className="px-3 py-2" colSpan={3}>
               {filter === "all" ? "Net" : "Total"}
               {shown.length !== rows.length ? ` (${shown.length} of ${rows.length} shown)` : ""}
             </td>
@@ -245,6 +324,7 @@ export function EntriesTable({ entries, categories }: { entries: EntryRow[]; cat
         </tfoot>
       </table>
     </div>
+    {windows}
     </div>
   );
 }

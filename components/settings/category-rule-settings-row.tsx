@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { removeCategoryRule } from "@/app/settings/bank-sync-actions";
 import { FIELD_COLOR } from "@/lib/field-colors";
 import { cn } from "@/lib/utils";
+import { operatorWords } from "@/lib/rules";
 
 // What a rule does decides the colour of its target, so a glance down the
 // list shows which rules ignore, which file expenses and which file income.
@@ -14,13 +15,6 @@ const TARGET_STYLE = {
   income: "bg-chart-6/15 text-chart-6",
   ignore: "bg-chart-5/15 text-chart-5",
 } as const;
-
-const OPERATOR_LABEL: Record<string, string> = {
-  contains: "contains",
-  is: "is",
-  gt: "is more than",
-  lt: "is less than",
-};
 
 export type RuleConditionDisplay = {
   field: "payee" | "amount" | "account";
@@ -63,7 +57,7 @@ export function CategoryRuleSettingsRow({
         {conditions.map((c, i) => (
           <span key={i}>
             {i > 0 && <span className="text-muted-foreground"> and </span>}
-            <span className={cn("font-semibold", FIELD_COLOR[c.field])}>{c.field}</span> {OPERATOR_LABEL[c.operator]}{" "}
+            <span className={cn("font-semibold", FIELD_COLOR[c.field])}>{c.field}</span> {operatorWords(c.operator)}{" "}
             <span className="rounded bg-primary/10 px-1 font-medium">&ldquo;{c.value}&rdquo;</span>
           </span>
         ))}{" "}

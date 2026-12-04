@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, gte, lt, lte } from "drizzle-orm";
 import { db, inTransaction } from "./index";
 import { markCellPaid, unpayCellIfNoExpenses } from "./cells";
-import { expenseEntries, incomeSources, payPeriodAnchors } from "./schema";
+import { expenseEntries, incomeSources, incomeTransactions, payPeriodAnchors } from "./schema";
 import { parseIsoDate } from "../date";
 
 /** Resolves which (year, month) budget period a real calendar date falls
@@ -89,6 +89,47 @@ async function recordAnchorForWageUnsafe(incomeSourceId: number, receivedDate: s
     await refileExpensesFromAnchor(receivedDate);
   }
   return period;
+}
+
+const anchorFor = (incomeSourceId: number, receivedDate: string) =>
+  db.query.payPeriodAnchors.findFirst({
+    where: and(eq(payPeriodAnchors.incomeSourceId, incomeSourceId), eq(payPeriodAnchors.receivedDate, receivedDate)),
+    orderBy: (a, { desc }) => [desc(a.id)],
+  });
+
+/** A deposit has become this source's pay (moved into it after it was
+ * logged): makes sure its boundary exists and re-files the expenses it moves.
+ * A boundary already there keeps its month; otherwise `preferred` (the month
+ * the deposit had before) or the usual rule decides. Returns the funded month.
+ * Call inside a transaction. */
+export async function claimAnchor(incomeSourceId: number, receivedDate: string, preferred?: { year: number; month: number }) {
+  const existing = await anchorFor(incomeSourceId, receivedDate);
+  if (existing) return { year: existing.year, month: existing.month };
+  const period = preferred ?? periodForReceivedDate(receivedDate);
+  await recordPayPeriodAnchor({ incomeSourceId, receivedDate, ...period });
+  await refileExpensesFromAnchor(receivedDate);
+  return period;
+}
+
+/** A deposit has left this source: removes the boundary it made, unless
+ * another settled deposit of the source on that day still stands for it, and
+ * re-files the expenses that move back. Returns the month the removed
+ * boundary funded, or null when nothing was removed. Call inside a
+ * transaction, AFTER the deposit has been moved or deleted. */
+export async function releaseAnchor(incomeSourceId: number, receivedDate: string): Promise<{ year: number; month: number } | null> {
+  const anchor = await anchorFor(incomeSourceId, receivedDate);
+  if (!anchor) return null;
+  const another = await db.query.incomeTransactions.findFirst({
+    where: and(
+      eq(incomeTransactions.incomeSourceId, incomeSourceId),
+      eq(incomeTransactions.entryDate, receivedDate),
+      eq(incomeTransactions.provisional, false)
+    ),
+  });
+  if (another) return null;
+  await db.delete(payPeriodAnchors).where(and(eq(payPeriodAnchors.incomeSourceId, incomeSourceId), eq(payPeriodAnchors.receivedDate, receivedDate)));
+  await refileExpensesFromAnchor(receivedDate);
+  return { year: anchor.year, month: anchor.month };
 }
 
 /** Stored expense year/month are fixed at insert time, so a new anchor

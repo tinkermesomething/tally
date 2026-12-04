@@ -118,6 +118,7 @@ It's built for one household (or one person) at a time, run on hardware you own.
 - **Household budget**: share specific categories and income sources into a combined household view - everyone's shared data merges by category name into one grid, nobody's full account or unshared categories are exposed to anyone else
 - **Split entries**: any outgoing entry can be split across several categories (one shop order into pets + household). Splitting drops a debt/savings/household tag on the original, after an explicit confirm, because no single part can inherit it
 - **Review and Entries in one page**: "To review" and "Logged" tabs under one nav item, opening on whichever has something waiting
+- **Fix a wrong category later**: change the category or income source of logged entries, one or many, with a preview of what moves with them (paid ticks, debt and savings tags, bills, pay periods) and an offer to fix the rule behind it
 - **Debt ledger**: per-person running balance from loan/repayment entries, not a cell you overwrite by hand
 - **Savings buckets**: goal + target date per bucket, deposits/withdrawals, optionally auto-funded from a linked category
 - **Net worth**: assets and linked bank accounts combined into one figure, tracked over time with a trend chart

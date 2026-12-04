@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatPence } from "@/lib/money";
 import { accountLabels } from "@/lib/accounts";
+import { flattenCategories } from "@/lib/categories-flat";
 import { formatDate } from "@/lib/date-format";
 import type { ReviewRow } from "@/components/review/review-transaction-row";
 import { PencilInButton } from "@/components/review/pencil-in-button";
@@ -104,10 +105,7 @@ async function renderPendingTab({ from, to }: { from?: string; to?: string }) {
     getBuckets(),
   ]);
 
-  const flatCategories = categoryTree.flatMap((c) => [
-    { id: c.id, name: c.name },
-    ...c.children.map((child) => ({ id: child.id, name: `${c.name} — ${child.name}` })),
-  ]);
+  const flatCategories = flattenCategories(categoryTree);
 
   // Newest sync across the linked (non-CSV) accounts.
   const syncTimes = bankAccounts.filter((a) => a.provider !== CSV_PROVIDER && a.lastSyncedAt).map((a) => a.lastSyncedAt!.getTime());
@@ -251,14 +249,14 @@ async function renderLoggedTab({ yearParam, monthParam }: { yearParam?: string; 
   const year = yearParam ? parseInt(yearParam, 10) : nowPeriod.year;
   const month = monthParam ?? String(nowPeriod.month);
 
-  const [entries, years, categoryTree] = await Promise.all([
+  const [entries, years, categoryTree, incomeSources, people, buckets, bankAccounts] = await Promise.all([
     getEntriesForMonth(year, month === "all" ? undefined : parseInt(month, 10)),
     getAvailableYears(),
     getCategoryTree(),
-  ]);
-  const categories = categoryTree.flatMap((c) => [
-    { id: c.id, name: c.name },
-    ...c.children.map((child) => ({ id: child.id, name: `${c.name} — ${child.name}` })),
+    getIncomeSourceList(),
+    getPeopleWithBalances(),
+    getBuckets(),
+    getBankAccounts(),
   ]);
 
   return (
@@ -267,10 +265,18 @@ async function renderLoggedTab({ yearParam, monthParam }: { yearParam?: string; 
         <YearSwitcher year={year} years={years} basePath="/review" extraParams={{ tab: "logged", month }} />
         <MonthSelect year={year} month={month} basePath="/review" extraParams={{ tab: "logged" }} />
       </div>
-      {/* keyed by period: EntriesTable keeps its rows in state (for instant
-          edits/deletes), which only reads the prop once - without the key,
-          switching month/year updated the dropdown but left the old rows. */}
-      <EntriesTable key={`${year}-${month}`} entries={entries} categories={categories} />
+      {/* Keyed by the CHOSEN period, so switching month/year starts a clean list
+          (search, ticks). Not by the resolved one: a move that shifts today's
+          pay period must not remount the list while its window is open. */}
+      <EntriesTable
+        key={`${yearParam ?? "now"}-${monthParam ?? "now"}`}
+        entries={entries}
+        categories={flattenCategories(categoryTree)}
+        incomeSources={incomeSources}
+        people={people.map((p) => ({ id: p.id, name: p.name }))}
+        buckets={buckets.map((b) => ({ id: b.id, name: b.name }))}
+        accounts={accountLabels(bankAccounts)}
+      />
     </>
   );
 }

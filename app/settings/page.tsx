@@ -1,5 +1,6 @@
 import { Tags } from "lucide-react";
 import { isDesktopMode } from "@/lib/desktop/mode";
+import { flattenCategories } from "@/lib/categories-flat";
 import { features } from "@/lib/features";
 import { formatSyncTime, syncSlotHours, syncTimeZone } from "@/lib/sync-schedule";
 import {
@@ -142,10 +143,7 @@ export default async function SettingsPage({
     new Set(categoryTree.map((c) => c.groupName).filter((g): g is string => !!g))
   );
 
-  const flatCategories = categoryTree.flatMap((c) => [
-    { id: c.id, name: c.name },
-    ...c.children.map((child) => ({ id: child.id, name: `${c.name} — ${child.name}` })),
-  ]);
+  const flatCategories = flattenCategories(categoryTree);
   const categoryNameById = new Map(flatCategories.map((c) => [c.id, c.name]));
   const personNameById = new Map(people.map((p) => [p.id, p.name]));
   const accounts = accountLabels(bankAccounts);

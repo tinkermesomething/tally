@@ -18,12 +18,25 @@ export async function toResult(fn: () => Promise<void>): Promise<ActionResult> {
     await fn();
     return { ok: true };
   } catch (err) {
-    if (isDatabaseError(err)) {
-      console.error("[action] database error:", err);
-      return { ok: false, error: "Something went wrong saving that. Try again." };
-    }
-    return { ok: false, error: err instanceof Error ? err.message : "Something went wrong." };
+    return failure(err);
   }
+}
+
+/** toResult for an action that also hands something back. */
+export async function toDataResult<T>(fn: () => Promise<T>): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
+  try {
+    return { ok: true, data: await fn() };
+  } catch (err) {
+    return failure(err);
+  }
+}
+
+function failure(err: unknown): { ok: false; error: string } {
+  if (isDatabaseError(err)) {
+    console.error("[action] database error:", err);
+    return { ok: false, error: "Something went wrong saving that. Try again." };
+  }
+  return { ok: false, error: err instanceof Error ? err.message : "Something went wrong." };
 }
 
 /** Client side: runs an action and gives back the failure message, or null

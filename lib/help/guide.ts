@@ -82,6 +82,16 @@ export const GUIDE: Section[] = [
           "Tag as paying someone back records a transaction as a debt repayment.",
         ],
       },
+      { p: "Filed something in the wrong place? Open the Logged tab and click its category or source. To change several at once, tick them and click Change category. Tally shows what will change before you confirm. The date and amount stay as they are." },
+      {
+        bullets: [
+          "The grid's Paid marks follow the entry. A bill on the new category moves to its next due date. A bill on the old category stays as it is.",
+          "A debt, savings or household tag that came from the old category's own link is swapped for the new category's link. A tag you chose yourself stays.",
+          "Moving a payment into or out of your pay source changes your pay date, so other expenses can move to another budget month. The preview says how many.",
+          "An entry you typed by hand can also be swapped between money out and money in. For bank and file entries, the bank decides which it is.",
+          "If a rule would still file the next one the old way, Tally offers to point it at the new place. If no rule covers a single bank entry, it offers to make one.",
+        ],
+      },
     ],
   },
   {

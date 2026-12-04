@@ -7,6 +7,7 @@ import { resolvePeriodForDate } from "./pay-period";
 import { addDebtEntry, deleteDebtEntriesForExpense, deleteDebtEntriesForIncome } from "./debt";
 import { addSavingsEntry, deleteSavingsEntriesForExpense, syncSavingsEntriesForExpense } from "./savings";
 import { advanceBillsForExpense } from "./bills";
+import { expenseToEntryRow, incomeToEntryRow } from "../entry-row";
 import {
   categories,
   categoryEntries,
@@ -228,6 +229,8 @@ export type ExpenseEntryRow = {
   note: string | null;
   entryDate: string;
   provisional: boolean;
+  /** Set when the entry came from a bank sync or a file. */
+  importedTransactionId: number | null;
   /** What this expense counts towards (see lib/db/retro-tags.ts). */
   debtPersonId: number | null;
   debtPersonName: string | null;
@@ -247,6 +250,7 @@ const expenseRowColumns = {
   note: expenseEntries.note,
   entryDate: expenseEntries.entryDate,
   provisional: expenseEntries.provisional,
+  importedTransactionId: expenseEntries.importedTransactionId,
   sharedToHousehold: expenseEntries.sharedToHousehold,
   debtPersonId: expenseEntries.debtPersonId,
   debtPersonName: sql<string | null>`(select p.name from people p where p.id = ${expenseEntries.debtPersonId})`,
@@ -314,6 +318,7 @@ export async function getIncomeTransactionsForMonth(
       note: incomeTransactions.note,
       entryDate: incomeTransactions.entryDate,
       provisional: incomeTransactions.provisional,
+      importedTransactionId: incomeTransactions.importedTransactionId,
       debtPersonId: incomeTransactions.debtPersonId,
       debtPersonName: people.name,
       requiresDebtPerson: incomeSources.requiresDebtPerson,
@@ -332,6 +337,8 @@ export async function getIncomeTransactionsForMonth(
 export type EntryRow = {
   id: number;
   kind: "expense" | "income";
+  /** The category (expense) or income source (income) it is filed under. */
+  targetId: number;
   label: string;
   year: number;
   month: number;
@@ -339,6 +346,8 @@ export type EntryRow = {
   note: string | null;
   entryDate: string;
   provisional: boolean;
+  /** Came from a bank sync or a file, so money in / money out is the bank's fact. */
+  fromBank: boolean;
   debtPersonId: number | null;
   debtPersonName: string | null;
   savingsBucketId: number | null;
@@ -352,42 +361,7 @@ export type EntryRow = {
  * full year (mirrors getExpenseEntriesForMonth/getIncomeTransactionsForMonth). */
 export async function getEntriesForMonth(year: number, month?: number): Promise<EntryRow[]> {
   const [expenses, income] = await Promise.all([getExpenseEntriesForMonth(year, month), getIncomeTransactionsForMonth(year, month)]);
-  const rows: EntryRow[] = [
-    ...expenses.map((e) => ({
-      id: e.id,
-      kind: "expense" as const,
-      label: e.categoryName,
-      year: e.year,
-      month: e.month,
-      amountPence: -e.amountPence,
-      note: e.note,
-      entryDate: e.entryDate,
-      provisional: e.provisional,
-      debtPersonId: e.debtPersonId,
-      debtPersonName: e.debtPersonName,
-      savingsBucketId: e.savingsBucketId,
-      savingsBucketName: e.savingsBucketName,
-      sharedToHousehold: e.sharedToHousehold,
-      requiresDebtPerson: false,
-    })),
-    ...income.map((i) => ({
-      id: i.id,
-      kind: "income" as const,
-      label: i.sourceName,
-      year: i.year,
-      month: i.month,
-      amountPence: i.amountPence,
-      note: i.note,
-      entryDate: i.entryDate,
-      provisional: i.provisional,
-      debtPersonId: i.debtPersonId,
-      debtPersonName: i.debtPersonName,
-      savingsBucketId: null,
-      savingsBucketName: null,
-      sharedToHousehold: false,
-      requiresDebtPerson: i.requiresDebtPerson,
-    })),
-  ];
+  const rows: EntryRow[] = [...expenses.map(expenseToEntryRow), ...income.map(incomeToEntryRow)];
   return rows.sort((a, b) => (a.entryDate < b.entryDate ? 1 : a.entryDate > b.entryDate ? -1 : b.id - a.id));
 }
 
@@ -719,6 +693,7 @@ export type IncomeTransactionRow = {
   note: string | null;
   entryDate: string;
   provisional: boolean;
+  importedTransactionId: number | null;
   debtPersonId: number | null;
   debtPersonName: string | null;
   requiresDebtPerson: boolean;
@@ -743,6 +718,7 @@ export async function getIncomeTransactionsForCell(
       note: incomeTransactions.note,
       entryDate: incomeTransactions.entryDate,
       provisional: incomeTransactions.provisional,
+      importedTransactionId: incomeTransactions.importedTransactionId,
       debtPersonId: incomeTransactions.debtPersonId,
       debtPersonName: people.name,
       requiresDebtPerson: incomeSources.requiresDebtPerson,

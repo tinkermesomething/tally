@@ -26,6 +26,20 @@ export const OPERATORS_BY_FIELD: Record<RuleField, { value: RuleOperator; label:
   account: [{ value: "is", label: "is" }],
 };
 
+const OPERATOR_WORDS: Record<RuleOperator, string> = { contains: "contains", is: "is", gt: "is more than", lt: "is less than" };
+
+export const operatorWords = (operator: RuleOperator) => OPERATOR_WORDS[operator];
+
+/** A rule's conditions as a sentence: payee contains "tesco" and amount is more than "50.00". */
+export function describeConditions(conditions: RuleCondition[], accountName: (id: string) => string): string {
+  return conditions
+    .map((c) => {
+      const value = c.field === "amount" ? (parseInt(c.value, 10) / 100).toFixed(2) : c.field === "account" ? accountName(c.value) : c.value;
+      return `${c.field} ${operatorWords(c.operator)} "${value}"`;
+    })
+    .join(" and ");
+}
+
 export const MAX_CONDITIONS = 6;
 const MAX_PAYEE_LENGTH = 200;
 

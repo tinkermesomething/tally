@@ -64,7 +64,7 @@ export const HELP = {
   },
   "review.tabs": {
     title: "To review and Logged",
-    tip: "To review: transactions waiting for a category. Logged: everything already recorded.",
+    tip: "To review: transactions waiting for a category. Logged: everything already recorded, where you can click a category to change it.",
     learnMore: "review",
   },
   "review.importCsv": {
