@@ -235,6 +235,7 @@ export const GUIDE: Section[] = [
     blocks: [
       { tip: "settings.payAnchor" },
       { p: "Set it in Settings > Income, with the anchor button on an income source." },
+      { p: "If you delete a pay entry, the month boundary it set goes too, and the expenses it moved go back." },
     ],
   },
   {

@@ -318,6 +318,7 @@ export async function removeIncomeTransaction(id: number) {
     revalidatePath("/review");
     revalidatePath("/debt");
     revalidatePath("/household");
+    revalidatePath("/reports");
   });
 }
 

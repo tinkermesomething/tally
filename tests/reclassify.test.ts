@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { resetDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { bankAccounts, bills, categories, categoryEntries, categoryRules, debtLedgerEntries, expenseEntries, incomeSources, incomeTransactions, importedTransactions, payPeriodAnchors, people, savingsBuckets, savingsEntries } from "@/lib/db/schema";
-import { addCategory, addIncomeSource, logExpense, logIncomeTransaction, setIncomeSourceRequiresDebtPerson } from "@/lib/db/queries";
+import { addCategory, addIncomeSource, deleteIncomeTransaction, discardPencilledIncome, logExpense, logIncomeTransaction, setIncomeSourceRequiresDebtPerson } from "@/lib/db/queries";
 import { addPerson } from "@/lib/db/debt";
 import { addCategoryRule, categorizeTransaction } from "@/lib/db/bank-sync";
 import { claimAnchor, setPayAnchorSource } from "@/lib/db/pay-period";
@@ -253,6 +253,42 @@ describe("changing an income source", () => {
     await reclassifyEntries([{ kind: "income", id: draft.id }], { kind: "income", incomeSourceId: wages.id });
     expect(await anchors()).toEqual([]);
     expect((await income(draft.id)).month).toBe(9);
+  });
+});
+
+describe("deleting a pay deposit", () => {
+  async function wages() {
+    const source = await addIncomeSource("Wages");
+    await setPayAnchorSource(source.id);
+    return { source, food: await cat("Food") };
+  }
+
+  it("removes its boundary and moves those expenses back", async () => {
+    const { source, food } = await wages();
+    const entry = await logIncome(source.id, "2026-09-28", { month: 10 });
+    await claimAnchor(source.id, "2026-09-28");
+    const spent = await log(food.id, "2026-09-29");
+    expect(spent.month).toBe(10);
+    await deleteIncomeTransaction(entry.id);
+    expect(await anchors()).toEqual([]);
+    expect((await expense(spent.id)).month).toBe(9);
+  });
+
+  it("keeps the boundary while another pay deposit that day remains", async () => {
+    const { source } = await wages();
+    const first = await logIncome(source.id, "2026-09-28", { month: 10 });
+    await logIncome(source.id, "2026-09-28", { month: 10 });
+    await claimAnchor(source.id, "2026-09-28");
+    await deleteIncomeTransaction(first.id);
+    expect(await anchors()).toHaveLength(1);
+  });
+
+  it("throwing away a pencilled-in guess leaves the boundary alone", async () => {
+    const { source } = await wages();
+    await claimAnchor(source.id, "2026-09-28");
+    const draft = await logIncome(source.id, "2026-09-28", { provisional: true });
+    await discardPencilledIncome(draft.id);
+    expect(await anchors()).toHaveLength(1);
   });
 });
 

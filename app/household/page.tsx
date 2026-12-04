@@ -86,7 +86,7 @@ export default async function HouseholdPage({ searchParams }: { searchParams: Pr
               <h1 className="text-xl font-semibold tracking-tight">Household</h1>
               <p className="text-sm text-muted-foreground">
                 What each person has shared, combined - a copy of the Budget page&apos;s own shape. Editing happens on the
-                sharing person&apos;s own Grid, Entries or Income page, not here.
+                sharing person&apos;s own Budget or Review page, not here.
               </p>
             </div>
             <YearSwitcher year={year} years={years} basePath="/household" extraParams={{ month }} />

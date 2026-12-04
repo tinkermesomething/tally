@@ -271,7 +271,6 @@ async function expenseToIncome(entry: Expense, d: Extract<Destination, { kind: "
 async function incomeToExpense(entry: Income, to: Category): Promise<EntryRef> {
   assertHandTyped(entry);
   await deleteIncomeTransaction(entry.id);
-  await releaseAnchor(entry.incomeSourceId, entry.entryDate);
   const created = await logExpense({ categoryId: to.id, amountPence: entry.amountPence, entryDate: entry.entryDate, note: entry.note ?? undefined });
   return { kind: "expense", id: created.id };
 }

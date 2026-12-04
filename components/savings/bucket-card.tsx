@@ -64,8 +64,8 @@ export function BucketCard({
         </p>
 
         <div className="relative z-10 mt-auto flex flex-wrap gap-2 pt-1">
-          <EntryDialog bucketId={bucket.id} bucketName={bucket.name} direction="deposit" />
-          <EntryDialog bucketId={bucket.id} bucketName={bucket.name} direction="withdrawal" />
+          <EntryDialog bucketId={bucket.id} bucketName={bucket.name} balancePence={bucket.balancePence} direction="deposit" />
+          <EntryDialog bucketId={bucket.id} bucketName={bucket.name} balancePence={bucket.balancePence} direction="withdrawal" />
         </div>
       </div>
     </div>

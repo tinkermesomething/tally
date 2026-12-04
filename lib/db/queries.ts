@@ -3,7 +3,7 @@ import type { AnySQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { db, inTransaction } from "./index";
 import { assertIsoDate } from "../validate";
 import { markCellPaid, unpayCellIfNoExpenses } from "./cells";
-import { resolvePeriodForDate } from "./pay-period";
+import { releaseAnchor, resolvePeriodForDate } from "./pay-period";
 import { addDebtEntry, deleteDebtEntriesForExpense, deleteDebtEntriesForIncome } from "./debt";
 import { addSavingsEntry, deleteSavingsEntriesForExpense, syncSavingsEntriesForExpense } from "./savings";
 import { advanceBillsForExpense } from "./bills";
@@ -671,7 +671,8 @@ export async function confirmPencilledIncome(id: number, importedTransactionId: 
 
 /** Real, permanent delete - same reasoning as deleteExpenseEntry: a logged
  * income transaction is a record, not something soft-deleted. Cleans up
- * any loan ledger entry it auto-created. */
+ * any loan ledger entry it auto-created and, for pay, the budget-month
+ * boundary it made. */
 export function deleteIncomeTransaction(id: number) {
   return inTransaction(() => deleteIncomeTransactionUnsafe(id));
 }
@@ -681,6 +682,8 @@ async function deleteIncomeTransactionUnsafe(id: number) {
   if (!entry) return;
   await deleteDebtEntriesForIncome(id);
   await db.delete(incomeTransactions).where(eq(incomeTransactions.id, id));
+  // A pencilled-in guess never made a boundary, so it can't take one away.
+  if (!entry.provisional) await releaseAnchor(entry.incomeSourceId, entry.entryDate);
 }
 
 export type IncomeTransactionRow = {

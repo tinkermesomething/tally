@@ -70,8 +70,12 @@ export function OptionPicker({
       <Select
         value={value}
         onValueChange={(v) => {
+          // Nobody can pick "nothing" here. Base UI sends null by itself when a
+          // just-created option is selected before the list has registered it,
+          // which wiped the new selection.
+          if (v === null) return;
           if (v === NEW_OPTION) return setAdding(true);
-          onChange(v ?? "");
+          onChange(v);
         }}
       >
         <SelectTrigger className="w-60" title={nameOf(value)}>

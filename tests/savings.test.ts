@@ -15,12 +15,19 @@ import {
   unarchiveBucket,
   updateBucket,
 } from "@/lib/db/savings";
-import { BUCKET_COLORS, PRIDE_FLAGS, RGB_COLORS, SPECIAL_DEFAULT_MAIN, balanceOf, flowGradient, bucketColor, bucketPaint, goalStatus, isValidBucketColor, parseBucketColor, progressPercent } from "@/lib/savings-math";
+import { BUCKET_COLORS, PRIDE_FLAGS, RGB_COLORS, SPECIAL_DEFAULT_MAIN, balanceOf, flowGradient, bucketColor, bucketPaint, goalStatus, isValidBucketColor, overdrawnBalance, parseBucketColor, progressPercent } from "@/lib/savings-math";
 
 beforeEach(() => resetDb());
 const cat = async (name = "Kids savings") => (await db.insert(categories).values({ name }).returning())[0].id;
 
 describe("savings maths", () => {
+  it("flags a withdrawal that takes out more than the bucket holds", () => {
+    expect(overdrawnBalance(2234, 5000)).toBe(-2766);
+    expect(overdrawnBalance(2234, 2234)).toBeNull();
+    expect(overdrawnBalance(-100, 50)).toBe(-150);
+    expect(overdrawnBalance(-100, 0)).toBeNull(); // nothing typed yet
+  });
+
   it("balance = opening + deposits - withdrawals", () => {
     expect(balanceOf({ openingPence: 1000, depositedPence: 500, withdrawnPence: 200 })).toBe(1300);
   });

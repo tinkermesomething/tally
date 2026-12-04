@@ -53,8 +53,8 @@ export default async function BucketPage({ params }: { params: Promise<{ bucketI
                   </Button>
                 }
               />
-              <EntryDialog bucketId={bucket.id} bucketName={bucket.name} direction="deposit" />
-              <EntryDialog bucketId={bucket.id} bucketName={bucket.name} direction="withdrawal" />
+              <EntryDialog bucketId={bucket.id} bucketName={bucket.name} balancePence={bucket.balancePence} direction="deposit" />
+              <EntryDialog bucketId={bucket.id} bucketName={bucket.name} balancePence={bucket.balancePence} direction="withdrawal" />
               <ArchiveBucketButton bucketId={bucket.id} redirectHome />
             </div>
           </div>

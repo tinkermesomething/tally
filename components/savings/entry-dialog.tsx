@@ -9,6 +9,9 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogT
 import { addEntry } from "@/app/savings/actions";
 import { runAction } from "@/lib/action-result";
 import { parsePounds } from "@/lib/money-input";
+import { formatPence, poundsToPence } from "@/lib/money";
+import { overdrawnBalance } from "@/lib/savings-math";
+import { useAppSettings } from "@/components/providers/app-settings-provider";
 
 const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in the user's own timezone
 
@@ -17,19 +20,24 @@ const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in the
 export function EntryDialog({
   bucketId,
   bucketName,
+  balancePence,
   direction,
 }: {
   bucketId: number;
   bucketName: string;
+  balancePence: number;
   direction: "deposit" | "withdrawal";
 }) {
   const deposit = direction === "deposit";
+  const { currency } = useAppSettings();
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(today);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  const overdrawn = deposit ? null : overdrawnBalance(balancePence, poundsToPence(parsePounds(amount) ?? 0));
 
   const reset = () => {
     setAmount("");
@@ -87,6 +95,11 @@ export function EntryDialog({
             <Label htmlFor={`entry-note-${direction}`}>Note (optional)</Label>
             <Input id={`entry-note-${direction}`} placeholder={deposit ? "e.g. birthday money" : "e.g. flights"} value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
+          {overdrawn !== null && (
+            <p role="status" className="text-sm text-status-critical">
+              That is more than the bucket holds ({formatPence(balancePence, currency)}). The balance will be {formatPence(overdrawn, currency)}.
+            </p>
+          )}
           {!deposit && <p className="text-xs text-muted-foreground">This only lowers the bucket. Your monthly budget is not changed.</p>}
           {error && <p className="text-sm text-status-critical">{error}</p>}
           <DialogFooter>

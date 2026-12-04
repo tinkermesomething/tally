@@ -113,6 +113,14 @@ export function balanceOf(b: { openingPence: number; depositedPence: number; wit
   return b.openingPence + b.depositedPence - b.withdrawnPence;
 }
 
+/** The balance a withdrawal would leave when it takes out more than the bucket
+ * holds, else null. It is allowed (the bucket just goes negative), but the
+ * user should be told before it happens. */
+export function overdrawnBalance(balancePence: number, withdrawalPence: number): number | null {
+  const left = balancePence - withdrawalPence;
+  return withdrawalPence > 0 && left < 0 ? left : null;
+}
+
 /** 0-100, or null when the bucket has no goal. Never above 100 and never
  * below 0 (an overdrawn bucket shows an empty bar, not a negative one). */
 export function progressPercent(balancePence: number, goalPence: number | null): number | null {
