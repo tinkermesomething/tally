@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { bankAccounts, categories, expenseEntries, importedTransactions } from "@/lib/db/schema";
 import { pencilInExpense, logExpense } from "@/lib/db/queries";
@@ -9,8 +9,8 @@ import { stageImportedTransactions, confirmPencilledMatch } from "@/lib/db/bank-
 let acctId: number;
 let catId: number;
 
+withTestDb();
 beforeEach(async () => {
-  resetDb();
   const [a] = await db
     .insert(bankAccounts)
     .values({ provider: "g", institutionId: "i", requisitionId: "r", externalAccountId: "e", displayName: "T", consentExpiresAt: new Date(Date.now() + 1e9) })

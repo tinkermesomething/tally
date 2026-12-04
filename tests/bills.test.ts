@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { resetDb } from "./helpers/db";
+import { describe, expect, it } from "vitest";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { bankAccounts, categories, categoryEntries, importedTransactions } from "@/lib/db/schema";
 import { logExpense, pencilInExpense, confirmPencilledExpense, discardPencilledExpense, updateCategoryDueDay } from "@/lib/db/queries";
@@ -14,7 +14,7 @@ import {
   updateBill,
 } from "@/lib/db/bills";
 
-beforeEach(() => resetDb());
+withTestDb();
 const cat = async (name = "Subscriptions") => (await db.insert(categories).values({ name }).returning())[0].id;
 
 /** A real importedTransactions row - confirmPencilledExpense's second

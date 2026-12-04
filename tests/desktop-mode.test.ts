@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { DESKTOP_EMAIL, DESKTOP_SUB, isDesktopMode } from "@/lib/desktop/mode";
 import { ensureDesktopUser, getUserBySub, listUsers } from "@/lib/db/users";
 import { dekToHex, openDek } from "@/lib/user-dek";
@@ -24,7 +24,7 @@ vi.mock("next-auth", () => ({
   default: () => ({ handlers: {}, auth: async () => "real-authjs", signIn: vi.fn(), signOut: vi.fn() }),
 }));
 
-beforeEach(() => resetDb());
+withTestDb();
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.resetModules();

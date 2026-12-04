@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { resetDb } from "./helpers/db";
+import { describe, expect, it } from "vitest";
+import { withTestDb } from "./helpers/db";
 import { addCategory, addIncomeSource, getEntriesForMonth, logExpense, logIncomeTransaction, setIncomeSourceRequiresDebtPerson } from "@/lib/db/queries";
 import { addPerson } from "@/lib/db/debt";
 
 const YEAR = 2026;
 
-beforeEach(() => resetDb());
+withTestDb();
 
 describe("getEntriesForMonth", () => {
   it("merges expense and income rows into one list, sorted newest-first, with signed amounts", async () => {

@@ -13,19 +13,8 @@ export async function seedSignedInUser(sub = "test-sub", email = "t@t") {
   return user;
 }
 
-/** Wraps an `it()` callback so the WHOLE test body runs with the real
- * per-user connection active, via `runWithUserDb` (`als.run`) rather than
- * `enterUserDb` (`als.enterWith`). Confirmed live (not assumed) that a
- * SECOND `enterWith` call in a `beforeEach` - even one that works
- * perfectly in plain Node, see the standalone repro this comment refers
- * to - does not reliably survive Vitest's own beforeEach-to-it scheduling
- * boundary (the resetDb() in tests/helpers/db.ts has its own enterWith,
- * called synchronously with nothing before it in that hook, which DOES
- * survive - the fragile case is specifically a second one, after some
- * awaits, overwriting it). Doing the whole resolve-and-run inside the
- * test body itself, with no hook boundary in between, is what actually
- * holds up - the same `run()`-over-`enterWith()` lesson the real app code
- * (lib/db/current-user.ts) already learned the hard way. */
+/** Wraps an `it()` callback so the whole test body runs with that user's own
+ * connection active, inside whatever the file's test database set up. */
 export function asSignedInUser(sub: string, email: string, fn: () => Promise<void>) {
   return async () => {
     await seedSignedInUser(sub, email);

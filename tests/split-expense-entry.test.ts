@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { categories, debtLedgerEntries, expenseEntries, savingsEntries } from "@/lib/db/schema";
 import { addCategory, logExpense, pencilInExpense, splitExpenseEntry } from "@/lib/db/queries";
@@ -10,7 +10,7 @@ import { setExpenseHouseholdShare } from "@/lib/db/household-tags";
 
 const YEAR = 2026;
 
-beforeEach(() => resetDb());
+withTestDb();
 
 async function cat(name: string) {
   return addCategory({ name, parentId: null, groupName: null, isAnnual: false, annualMonth: null });

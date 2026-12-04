@@ -1,12 +1,12 @@
 import fs from "node:fs";
-import { beforeEach, describe, expect, it } from "vitest";
-import { resetDb } from "./helpers/db";
+import { describe, expect, it } from "vitest";
+import { withTestDb } from "./helpers/db";
 import { getUserBySub, inviteUser, listUsers, relinkUserSub, resolveAndApplySignIn, setUserDisabled, deleteUser } from "@/lib/db/users";
 import { openDek, dekToHex } from "@/lib/user-dek";
 import { getOrOpenUserDb, fileFor, closeAndForget } from "@/lib/db/pool";
 
 const ADMIN = "admin@example.com";
-beforeEach(() => resetDb());
+withTestDb();
 
 describe("resolveAndApplySignIn", () => {
   it("the admin email creates the admin row on first login", async () => {

@@ -1,12 +1,12 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { resetDb } from "./helpers/db";
+import { describe, expect, it } from "vitest";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { categories, categoryEntries, incomeEntries, incomeSources, incomeTransactions } from "@/lib/db/schema";
 import { getGridData, logExpense } from "@/lib/db/queries";
 import { parseCsv } from "@/lib/csv";
 import { csvAmount, csvText, gridCsvFilename, gridToCsv } from "@/lib/grid-csv";
 
-beforeEach(() => resetDb());
+withTestDb();
 const YEAR = 2026;
 
 async function seed() {

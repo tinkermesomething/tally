@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { resetDb } from "./helpers/db";
+import { describe, expect, it } from "vitest";
+import { withTestDb } from "./helpers/db";
 import { db, inTransaction } from "@/lib/db";
 import { people } from "@/lib/db/schema";
 
-beforeEach(resetDb);
+withTestDb();
 
 const names = async () => (await db.select().from(people)).map((p) => p.name);
 

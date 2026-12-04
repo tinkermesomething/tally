@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { auditLog } from "@/lib/db/schema";
 import { resetRateLimits } from "@/lib/rate-limit";
 import { requireApiToken } from "@/lib/api-auth";
@@ -7,8 +7,8 @@ import { getSystemConn } from "@/lib/db/system-connection";
 
 const req = (headers: Record<string, string> = {}, path = "http://x/api/v1/grid") => new Request(path, { headers });
 
+withTestDb();
 beforeEach(() => {
-  resetDb();
   resetRateLimits();
 });
 

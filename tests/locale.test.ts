@@ -10,7 +10,7 @@ vi.mock("@/auth", () => ({
   auth: async () => (authState.signedIn ? { user: { email: "t@t", sub: authState.sub } } : null),
 }));
 
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { seedSignedInUser } from "./helpers/user";
 import { updateAppSettings } from "@/lib/db/settings";
 import { resolveLocale } from "@/lib/locale";
@@ -18,8 +18,8 @@ import { runWithUserDb } from "@/lib/db/context";
 import { resolveCurrentUser } from "@/lib/db/current-user";
 import { DEFAULT_LOCALE } from "@/lib/locales";
 
+withTestDb();
 beforeEach(() => {
-  resetDb();
   authState.signedIn = true;
   authState.sub = "test-sub";
 });

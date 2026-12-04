@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { audit } from "./audit";
 import { checkRateLimit, clientIp } from "./rate-limit";
-import { enterUserDb } from "./db/context";
+import { runWithUserDb } from "./db/context";
 import { getLegacyConn } from "./db/legacy-connection";
 
 /**
@@ -20,13 +20,8 @@ import { getLegacyConn } from "./db/legacy-connection";
 const MAX_FAILURES_PER_WINDOW = 20;
 const WINDOW_MS = 60_000;
 
+/** Needs an active database: a rejected token is written to the audit log. */
 export function requireApiToken(request: Request): NextResponse | null {
-  // Established before anything below, including the failure path - a
-  // rejected token still writes to the audit log (see the call near the
-  // bottom), so the database has to be reachable even on an unauthorized
-  // request. See lib/db/legacy-connection.ts for what connection this is.
-  enterUserDb(getLegacyConn());
-
   const expected = process.env.TALLY_API_TOKEN;
   if (!expected) {
     return NextResponse.json(
@@ -64,22 +59,25 @@ function safeEqual(a: string, b: string): boolean {
 export function apiRoute<Ctx>(
   handler: (request: Request, ctx: Ctx) => Promise<NextResponse>
 ) {
-  return async (request: Request, ctx: Ctx) => {
-    const unauthorized = requireApiToken(request);
-    if (unauthorized) return unauthorized;
-    try {
-      return await handler(request, ctx);
-    } catch (err) {
-      // Database errors are server faults, not bad input: keep their text
-      // (table/column names) out of the response and report them as 500.
-      if (err instanceof Error && "code" in err && String(err.code).startsWith("SQLITE_")) {
-        console.error("[api] database error:", err);
-        return NextResponse.json({ error: "Internal error" }, { status: 500 });
+  // The whole request runs on the connection API routes use (see
+  // lib/db/legacy-connection.ts), including the token check.
+  return (request: Request, ctx: Ctx) =>
+    runWithUserDb(getLegacyConn(), async () => {
+      const unauthorized = requireApiToken(request);
+      if (unauthorized) return unauthorized;
+      try {
+        return await handler(request, ctx);
+      } catch (err) {
+        // Database errors are server faults, not bad input: keep their text
+        // (table/column names) out of the response and report them as 500.
+        if (err instanceof Error && "code" in err && String(err.code).startsWith("SQLITE_")) {
+          console.error("[api] database error:", err);
+          return NextResponse.json({ error: "Internal error" }, { status: 500 });
+        }
+        return NextResponse.json(
+          { error: err instanceof Error ? err.message : "Unknown error" },
+          { status: 400 }
+        );
       }
-      return NextResponse.json(
-        { error: err instanceof Error ? err.message : "Unknown error" },
-        { status: 400 }
-      );
-    }
-  };
+    });
 }

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 // resolveCurrentUser (pulled in transitively via tests/helpers/user.ts's
 // asSignedInUser) reads the real @/auth, which imports next-auth - same
@@ -12,7 +12,7 @@ const currentSub = vi.hoisted(() => ({ value: "test-sub" }));
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { email: "t@t", sub: currentSub.value } }) }));
 
 import { eq } from "drizzle-orm";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { asSignedInUser as realAsSignedInUser, seedSignedInUser } from "./helpers/user";
 
 /** Sets the mocked auth()'s sub to match BEFORE resolveCurrentUser (inside
@@ -41,7 +41,7 @@ import {
 import { deleteUser } from "@/lib/db/users";
 import { logExpense } from "@/lib/db/queries";
 
-beforeEach(() => resetDb());
+withTestDb();
 
 const ADMIN = "admin@example.com";
 

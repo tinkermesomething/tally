@@ -2,6 +2,9 @@
   "name": "tally",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -39,7 +42,7 @@
     "@tailwindcss/postcss": "^4",
     "@tauri-apps/cli": "^2.12.6",
     "@types/better-sqlite3": "^9.6.0",
-    "@types/node": "^20",
+    "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "drizzle-kit": "^0.31.11",

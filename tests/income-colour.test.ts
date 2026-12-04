@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { incomeEntries, incomeSources } from "@/lib/db/schema";
 import { getGridData, getIncomeSourceList, setIncomeSourceColor } from "@/lib/db/queries";
 
-beforeEach(() => resetDb());
+withTestDb();
 const mk = async (name: string, sortOrder = 0) => (await db.insert(incomeSources).values({ name, sortOrder }).returning())[0];
 const colorOf = async (id: number) => (await db.select().from(incomeSources).where(eq(incomeSources.id, id)))[0].color;
 

@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { bankAccounts, bills, categories, categoryEntries, categoryRules, debtLedgerEntries, expenseEntries, incomeSources, incomeTransactions, importedTransactions, payPeriodAnchors, people, savingsBuckets, savingsEntries } from "@/lib/db/schema";
 import { addCategory, addIncomeSource, deleteIncomeTransaction, discardPencilledIncome, logExpense, logIncomeTransaction, setIncomeSourceRequiresDebtPerson } from "@/lib/db/queries";
@@ -10,7 +10,7 @@ import { claimAnchor, setPayAnchorSource } from "@/lib/db/pay-period";
 import { MAX_RECLASSIFY, pointRuleAt, previewReclassify, reclassifyEntries } from "@/lib/db/reclassify";
 import { describeChange, describeSideEffects } from "@/lib/reclassify-summary";
 
-beforeEach(() => resetDb());
+withTestDb();
 
 const cat = (name: string, set: Partial<typeof categories.$inferInsert> = {}) =>
   addCategory({ name, parentId: null, groupName: null, isAnnual: false, annualMonth: null }).then(async (c) => {

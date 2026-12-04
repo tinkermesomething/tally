@@ -1,12 +1,12 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { resetDb } from "./helpers/db";
+import { describe, expect, it } from "vitest";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { categories } from "@/lib/db/schema";
 import { getGroupStyles, renameGroup, setGroupColor } from "@/lib/db/groups";
 import { buildGroupColorMap, GROUP_PALETTE } from "@/lib/group-colors";
 import { bulkUpdateCategoryGroup } from "@/lib/db/queries";
 
-beforeEach(() => resetDb());
+withTestDb();
 
 describe("setGroupColor / getGroupStyles", () => {
   it("sets, overwrites, and clears a group's colour", async () => {

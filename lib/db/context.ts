@@ -10,7 +10,7 @@ import type { UserConn } from "./connection";
  * one mutable depth counter between them would let one miscount itself as
  * "nested inside" the other's transaction (see lib/db/write-lock.ts's
  * comment for the full story and lib/db/index.ts's inTransaction for how
- * the two pieces fit together). A fresh `enterUserDb`/`runWithUserDb` call
+ * the two pieces fit together). A fresh `runWithUserDb` call
  * always starts a NEW chain at depth 0, however deep some OTHER chain
  * sharing the same connection currently is. */
 type RequestDb = { conn: UserConn; txDepth: number };
@@ -36,15 +36,19 @@ const als = new AsyncLocalStorage<RequestDb>();
 
 /** Runs `fn` with `conn` as the active connection for every DB call made
  * anywhere inside it (including awaited calls into other functions) - the
- * one place that should wrap a server action's/route's whole body, right
- * after resolving who's signed in and opening/fetching their connection. */
-export function runWithUserDb<T>(conn: UserConn, fn: () => Promise<T>): Promise<T> {
+ * one way to set the context, wrapped around a server action's/route's/job's
+ * whole body.
+ *
+ * There is deliberately no `enterWith` variant: it changes the ambient context
+ * instead of scoping one, did not survive React Server Component awaits, and
+ * behaves differently again from Node 24 on. */
+export function runWithUserDb<T>(conn: UserConn, fn: () => T): T {
   return als.run({ conn, txDepth: 0 }, fn);
 }
 
 /** The active connection, or throws - a DB call reached outside an
  * established context is a real bug (an entry point that forgot to call
- * `enterUserDb`/`runWithUserDb` first), never something to paper over with
+ * `runWithUserDb` first), never something to paper over with
  * a fallback connection. */
 export function currentUserConn(): UserConn {
   return currentRequestDb().conn;
@@ -56,7 +60,7 @@ export function currentRequestDb(): RequestDb {
   const store = als.getStore();
   if (!store) {
     throw new Error(
-      "No user database is active for this request. Every route/action/page must call enterUserDb(...) (or runWithUserDb(...)) before touching the database."
+      "No user database is active for this request. Every route/action/page must run inside runWithUserDb(...) before touching the database."
     );
   }
   return store;
@@ -64,24 +68,8 @@ export function currentRequestDb(): RequestDb {
 
 /** True without throwing - for a caller that wants to check rather than
  * catch. Not currently used by any real entry point (every one of them
- * unconditionally calls `enterUserDb` first instead), kept for a future
+ * unconditionally runs inside `runWithUserDb` instead), kept for a future
  * caller that genuinely needs to branch on it. */
 export function hasUserDb(): boolean {
   return als.getStore() !== undefined;
-}
-
-/** Sets the active connection for whatever runs next in THIS SAME execution
- * chain, with no wrapping callback needed - unlike `runWithUserDb`, which
- * needs the rest of the work passed in as a function. This is what every
- * real entry point (requireSession, apiRoute, each page, the background
- * jobs) calls as its very first line: Node's AsyncLocalStorage guarantee is
- * that a context entered this way persists through every later `await` in
- * the SAME async function and anything it calls, which is exactly "the
- * rest of this request" for a plain `async function handler() { ... }`.
- * Also what the test harness's global `beforeEach` uses, for the same
- * reason - a hook has no single callback to wrap either. Always starts a
- * FRESH chain at transaction depth 0 - see this file's top comment on why
- * that's not shared with whatever chain the same connection was already in. */
-export function enterUserDb(conn: UserConn) {
-  als.enterWith({ conn, txDepth: 0 });
 }

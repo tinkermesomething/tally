@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { debtLedgerEntries, incomeSources, incomeTransactions } from "@/lib/db/schema";
 import { addIncomeSource, logIncomeTransaction } from "@/lib/db/queries";
@@ -9,7 +9,7 @@ import { setIncomeEntryDebtTag } from "@/lib/db/retro-tags";
 
 const YEAR = 2026;
 
-beforeEach(() => resetDb());
+withTestDb();
 
 async function logEntry(sourceId: number) {
   return logIncomeTransaction({ incomeSourceId: sourceId, amountPence: 2000, entryDate: `${YEAR}-10-05`, year: YEAR, month: 10 });

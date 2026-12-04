@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { email: "t@t", sub: "test-sub" } }) }));
 vi.mock("next/cache", () => ({ revalidatePath() {} }));
 
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { asSignedInUser } from "./helpers/user";
 import { db } from "@/lib/db";
 import { categories, expenseEntries, incomeSources, incomeTransactions } from "@/lib/db/schema";
@@ -12,7 +12,7 @@ import { logExpense, logIncome } from "@/app/grid/actions";
 
 const YEAR = 2026;
 
-beforeEach(() => resetDb());
+withTestDb();
 
 // The two top-right grid buttons must work on an empty budget: the new
 // category / income source is created in the same step as the entry.

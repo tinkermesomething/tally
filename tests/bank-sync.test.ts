@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import {
   bankAccounts,
@@ -72,8 +72,8 @@ async function stageOne(accountId: number, amountPence: number, id = "t1") {
   return (await db.select().from(importedTransactions).where(eq(importedTransactions.importedId, id)))[0];
 }
 
+withTestDb();
 beforeEach(() => {
-  resetDb();
   debt.fail = false;
   gc.getAccountTransactions.mockReset();
 });

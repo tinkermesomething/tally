@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { db, sqlite } from "@/lib/db";
 import { categories, incomeSources } from "@/lib/db/schema";
 import { backupDir, restoreFromFile, writeBackup } from "@/lib/db/backup";
@@ -11,7 +11,7 @@ import { backupDir, restoreFromFile, writeBackup } from "@/lib/db/backup";
 const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), "tally-bk-")), "b.db");
 const names = async () => (await db.select().from(categories)).map((c) => c.name).sort();
 
-beforeEach(() => resetDb());
+withTestDb();
 
 describe("backup and restore", () => {
   it("restores the data as it was, and keeps a safety copy of what was replaced", async () => {

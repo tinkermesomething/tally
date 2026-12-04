@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { categories } from "@/lib/db/schema";
 import { decryptBackup, openSecret, sealSecret } from "@/lib/backup-crypto";
@@ -18,7 +18,7 @@ const sched = (frequencyHours: number, hour = 3, weekday = 1) => ({ frequencyHou
 const cfg = (dir: string, over: Record<string, unknown> = {}) => ({ dir, password: null, frequencyHours: 24, hour: 3, weekday: 1, keep: 14, ...over });
 
 process.env.AUTH_SECRET = "test-secret-for-sealing";
-beforeEach(() => resetDb());
+withTestDb();
 
 describe("which settings apply", () => {
   it("nothing is set up without a folder", () => {

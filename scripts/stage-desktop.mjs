@@ -13,7 +13,7 @@ import { execFileSync } from "node:child_process";
 // Must match the Node major the native sqlite addon was compiled against
 // (npm ci on the same runner) - the standalone build and this binary have
 // to agree on the ABI, so bump both together.
-const NODE_VERSION = "20.20.2"; // must match the PINNED checksums below
+const NODE_VERSION = "24.23.0"; // must match the PINNED checksums below
 
 const root = path.resolve(import.meta.dirname, "..");
 const out = path.join(root, "src-tauri", "resources");
@@ -87,11 +87,11 @@ if (!fs.existsSync(archive)) {
 // file. A version bump means replacing this table from that version's
 // https://nodejs.org/dist/v<version>/SHASUMS256.txt.
 const PINNED = {
-  "node-v20.20.2-darwin-arm64.tar.gz": "466e05f3477c20dfb723054dfebffe55bc74660ee77f612166fca121dacb65b6",
-  "node-v20.20.2-darwin-x64.tar.gz": "8be6f5e4bb128c82774f8a0b8d7a1cc1365a7977d9657cece0ca647b3fe04e61",
-  "node-v20.20.2-linux-arm64.tar.xz": "73093db209e4e9e09dd7d15a47aeaab1b74833830df03efa5f942a1122c5fa71",
-  "node-v20.20.2-linux-x64.tar.xz": "df770b2a6f130ed8627c9782c988fda9669fa23898329a61a871e32f965e007d",
-  "node-v20.20.2-win-x64.zip": "dc3700fdd57a63eedb8fd7e3c7baaa32e6a740a1b904167ff4204bc68ed8bf77",
+  "node-v24.23.0-darwin-arm64.tar.gz": "fceeebf57c1f4f18aa6aa92114e60e3a55fa8a31210fffac52a2886b24a957c6",
+  "node-v24.23.0-darwin-x64.tar.gz": "fea7684ed898b204119a840a8283e7062eb61c5a185c1965996d2ebfc36ef666",
+  "node-v24.23.0-linux-arm64.tar.xz": "2887a787e600588c0bac69748f8544b5627aff1e6957634225e6f59940297d7b",
+  "node-v24.23.0-linux-x64.tar.xz": "2fc22187ff0f84142061112bb34fa8e1f5161172f0735b8aa98ba45917fa2369",
+  "node-v24.23.0-win-x64.zip": "7f8cb5585b380e593928948c25f94dedea987f5f5a8d51fbbf3b2a1511cc8772",
 };
 const expected = PINNED[`${base}.${ext}`];
 if (!expected) fail(`no pinned checksum for ${base}.${ext} - add it to PINNED`);

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 # python3/make/g++ are needed to compile better-sqlite3's native binding for
 # whichever platform this stage is currently building (linux/amd64 or
 # linux/arm64 - see the release workflow's buildx platforms).
@@ -29,8 +29,8 @@ ENV NEXT_SERVER_ACTIONS_ENCRYPTION_KEY=$NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
 # give it a directory to create a throwaway build-time db file in.
 RUN mkdir -p ./config && npm run build
 
-FROM node:20-alpine AS runner
-# node:20-alpine already ships a "node" user/group at uid/gid 1000 - reuse it
+FROM node:24-alpine AS runner
+# node:24-alpine already ships a "node" user/group at uid/gid 1000 - reuse it
 # rather than creating a second one (which collides on gid 1000).
 WORKDIR /app
 
@@ -53,7 +53,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 EXPOSE 3000
 
 # Healthy = the server answers AND can read its database (see app/api/health).
-# Node 20 ships fetch, so no curl/wget needed in the image.
+# Node ships fetch, so no curl/wget needed in the image.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
 

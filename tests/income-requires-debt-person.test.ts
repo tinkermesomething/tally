@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { email: "t@t", sub: "test-sub" } }) }));
 vi.mock("next/cache", () => ({ revalidatePath() {} }));
 
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { asSignedInUser } from "./helpers/user";
 import { db } from "@/lib/db";
 import { incomeSources, debtLedgerEntries } from "@/lib/db/schema";
@@ -18,7 +18,7 @@ import { bankAccounts, importedTransactions } from "@/lib/db/schema";
 
 const YEAR = 2026;
 
-beforeEach(() => resetDb());
+withTestDb();
 
 async function makeRequiredSource(name: string) {
   const source = await addIncomeSource(name);

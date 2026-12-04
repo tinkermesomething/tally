@@ -1,11 +1,11 @@
 import { sql } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
-import { resetDb } from "./helpers/db";
+import { describe, expect, it } from "vitest";
+import { withTestDb } from "./helpers/db";
 import { auditLog } from "@/lib/db/schema";
 import { audit, pruneAuditLog } from "@/lib/audit";
 import { getSystemConn } from "@/lib/db/system-connection";
 
-beforeEach(() => resetDb());
+withTestDb();
 
 describe("audit log", () => {
   it("records an action with optional detail and ip", async () => {

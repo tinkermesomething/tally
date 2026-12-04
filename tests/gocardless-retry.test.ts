@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetDb } from "./helpers/db";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { withTestDb } from "./helpers/db";
 import { setGocardlessCredentials } from "@/lib/db/gocardless-credentials";
 import { listInstitutions } from "@/lib/gocardless";
 
 // Each test uses its own secretId so getAccessToken's in-memory token cache
 // always misses and the token endpoint actually gets re-fetched.
-beforeEach(() => resetDb());
+withTestDb();
 
 afterEach(() => {
   vi.unstubAllGlobals();

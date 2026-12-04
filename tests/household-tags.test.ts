@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { resetDb } from "./helpers/db";
+import { describe, expect, it } from "vitest";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { categories, expenseEntries, incomeSources } from "@/lib/db/schema";
 import {
@@ -12,7 +12,7 @@ import {
 } from "@/lib/db/household-tags";
 import { archiveCategory, archiveIncomeSource } from "@/lib/db/queries";
 
-beforeEach(() => resetDb());
+withTestDb();
 
 async function seed() {
   const [cat] = await db.insert(categories).values({ name: "Groceries" }).returning();

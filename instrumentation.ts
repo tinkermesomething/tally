@@ -27,9 +27,8 @@ export async function register() {
     const { startIngest } = await import("./lib/ingest-run");
     startIngest();
 
-    const { enterUserDb } = await import("./lib/db/context");
+    const { runWithUserDb } = await import("./lib/db/context");
     const { pruneAuditLog } = await import("./lib/audit");
-    enterUserDb(getLegacyConn());
-    await pruneAuditLog();
+    await runWithUserDb(getLegacyConn(), () => pruneAuditLog());
   }
 }

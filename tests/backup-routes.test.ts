@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { asSignedInUser } from "./helpers/user";
 import { db } from "@/lib/db";
 import { auditLog, categories } from "@/lib/db/schema";
@@ -22,8 +22,8 @@ const post = (route: (r: Request) => Promise<Response>, fields: Record<string, s
   route(new Request("http://localhost/x", { method: "POST", body: form(fields) }));
 const names = async () => (await db.select().from(categories)).map((c) => c.name).sort();
 
+withTestDb();
 beforeEach(() => {
-  resetDb();
   session.value = { user: { email: "t@t", sub: "test-sub" } };
 });
 

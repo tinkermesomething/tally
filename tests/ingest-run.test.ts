@@ -6,7 +6,7 @@ import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { eq } from "drizzle-orm";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { migrationsFolderUpTo } from "./helpers/migrations";
 import { db } from "@/lib/db";
 import { importedTransactions } from "@/lib/db/schema";
@@ -22,8 +22,8 @@ let root: string;
 const KEYS = ["TALLY_MODE", "INGEST_DIR"] as const;
 const saved: Record<string, string | undefined> = {};
 
+withTestDb();
 beforeEach(async () => {
-  await resetDb();
   for (const k of KEYS) saved[k] = process.env[k];
   process.env.TALLY_MODE = "desktop";
   delete process.env.INGEST_DIR;

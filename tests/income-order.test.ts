@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { resetDb } from "./helpers/db";
+import { describe, expect, it } from "vitest";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { incomeSources } from "@/lib/db/schema";
 import { addIncomeSource, archiveIncomeSource } from "@/lib/db/queries";
@@ -8,7 +8,7 @@ import { renameIncomeSource, reorderIncomeSourceTo } from "@/lib/db/income-order
 const order = async () => (await db.query.incomeSources.findMany({ orderBy: (s, { asc }) => [asc(s.sortOrder), asc(s.id)] })).map((s) => s.name);
 
 describe("income source order and rename", () => {
-  beforeEach(() => resetDb());
+  withTestDb();
 
   it("moves a source to a position, clamping past the ends", async () => {
     for (const n of ["A", "B", "C", "D"]) await addIncomeSource(n);

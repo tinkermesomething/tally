@@ -1,12 +1,12 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { resetDb } from "./helpers/db";
+import { describe, expect, it } from "vitest";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { categories, categoryEntries } from "@/lib/db/schema";
 import { getGridData } from "@/lib/db/queries";
 import { logExpense } from "@/lib/db/queries";
 import { buildVarianceRows, parseReportView, totalOverspend } from "@/lib/report-view";
 
-beforeEach(() => resetDb());
+withTestDb();
 
 describe("report view", () => {
   it("defaults to budgeted for anything unknown", () => {

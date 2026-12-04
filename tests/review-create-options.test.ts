@@ -1,15 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { email: "t@t", sub: "test-sub" } }) }));
 vi.mock("next/cache", () => ({ revalidatePath() {} }));
 
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { asSignedInUser } from "./helpers/user";
 import { db } from "@/lib/db";
 import { categories, incomeSources } from "@/lib/db/schema";
 import { createCategoryForReview, createIncomeSourceForReview } from "@/app/review/actions";
 
-beforeEach(() => resetDb());
+withTestDb();
 
 // The "+ New…" entry in the review pickers: on a budget built from a first CSV
 // import there is nothing to pick until one is created from the row itself.

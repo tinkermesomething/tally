@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { categories, debtLedgerEntries, expenseEntries, people, savingsBuckets, savingsEntries } from "@/lib/db/schema";
 import { getEntryTags, getTagOptions, linkCategoryAndTag, listMissingTags, setExpenseTags, tagCategoryExpenses } from "@/lib/db/retro-tags";
 
-beforeEach(() => resetDb());
+withTestDb();
 
 async function seed() {
   const [cat] = await db.insert(categories).values({ name: "Pot" }).returning();

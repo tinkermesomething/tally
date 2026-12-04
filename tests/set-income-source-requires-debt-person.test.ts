@@ -1,13 +1,13 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { incomeSources } from "@/lib/db/schema";
 import { addIncomeSource, setIncomeSourceRequiresDebtPerson } from "@/lib/db/queries";
 import { addCategoryRule } from "@/lib/db/bank-sync";
 import { addPerson } from "@/lib/db/debt";
 
-beforeEach(() => resetDb());
+withTestDb();
 
 describe("setIncomeSourceRequiresDebtPerson", () => {
   it("turns the flag on when there are no rules targeting the source", async () => {

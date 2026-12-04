@@ -35,18 +35,11 @@ export async function resolveCurrentUser(): Promise<{ user: UserRow; conn: UserC
 /** Resolves the signed-in user's connection and runs `fn` with it active
  * for everything `fn` does, including every nested await.
  *
- * NOT `resolveCurrentUser()` followed by a bare `enterUserDb(conn)` -
- * confirmed live (not assumed) that `enterUserDb`'s `als.enterWith` does
- * NOT reliably survive into a React Server Component's own later `await`s:
- * a page that called it as its first line then threw "No user database is
- * active" two lines later, inside the SAME function, on real Next.js
- * request handling (not under test, where it always worked - the
- * difference is Next's own rendering scheduling around Server Components,
- * exactly the gap lib/db/context.ts's own comment had flagged as
- * unconfirmed). `runWithUserDb`'s `als.run` wraps `fn` as an actual child
- * scope instead of mutating the ambient one, which held up where
- * `enterWith` didn't. Every page/layout/route now wraps its whole body in
- * this rather than calling enterUserDb directly. */
+ * The connection is scoped around `fn` (`als.run`) rather than set on the
+ * ambient context: confirmed live that the ambient form was lost across a
+ * React Server Component's own later `await`s. Every page/layout/route wraps
+ * its whole body in this.
+ */
 export async function withCurrentUser<T>(fn: (user: UserRow) => Promise<T>): Promise<T> {
   const { user, conn } = await resolveCurrentUser();
   return runWithUserDb(conn, () => fn(user));

@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { categories, expenseEntries, savingsEntries } from "@/lib/db/schema";
 import { deleteExpenseEntry, logExpense, updateExpenseEntry } from "@/lib/db/queries";
@@ -17,7 +17,7 @@ import {
 } from "@/lib/db/savings";
 import { BUCKET_COLORS, PRIDE_FLAGS, RGB_COLORS, SPECIAL_DEFAULT_MAIN, balanceOf, flowGradient, bucketColor, bucketPaint, goalStatus, isValidBucketColor, overdrawnBalance, parseBucketColor, progressPercent } from "@/lib/savings-math";
 
-beforeEach(() => resetDb());
+withTestDb();
 const cat = async (name = "Kids savings") => (await db.insert(categories).values({ name }).returning())[0].id;
 
 describe("savings maths", () => {

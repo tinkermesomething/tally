@@ -34,7 +34,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
       - run: npm ci
       - run: npx tsc --noEmit
@@ -56,10 +56,9 @@ jobs:
           - name: macOS (Intel)
             runner: macos-15-intel
           - name: Windows
-            # Not windows-latest: that image is Visual Studio 2026, which the
-            # node-gyp bundled with Node 20 can't find, and the sqlite addon
-            # has no prebuilt Node 20 binary so it must compile. Runs on
-            # Windows 10 and 11. Revisit if GitHub retires this image.
+            # Not windows-latest: that image moved to a Visual Studio release the
+            # sqlite addon build had not caught up with. Runs on Windows 10
+            # and 11. Revisit if GitHub retires this image.
             runner: windows-2022
           - name: Linux
             # Oldest LTS runner: AppImages built here run on more distros.
@@ -89,7 +88,7 @@ jobs:
 
       - uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - uses: dtolnay/rust-toolchain@stable

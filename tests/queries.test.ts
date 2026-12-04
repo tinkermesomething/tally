@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { categories, categoryEntries, debtLedgerEntries, expenseEntries, incomeEntries, incomeSources, people } from "@/lib/db/schema";
 import {
@@ -15,8 +15,8 @@ import { addDebtEntry, getPeopleWithBalances } from "@/lib/db/debt";
 import { recordAnchorForWage, refileExpensesFromAnchor, recordPayPeriodAnchor } from "@/lib/db/pay-period";
 
 let catId: number;
+withTestDb();
 beforeEach(async () => {
-  resetDb();
   catId = (await db.insert(categories).values({ name: "Food" }).returning())[0].id;
 });
 

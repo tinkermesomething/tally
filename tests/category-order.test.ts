@@ -1,12 +1,12 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { categories, categoryEntries, categoryParentMoves } from "@/lib/db/schema";
 import { getGridData, logExpense } from "@/lib/db/queries";
 import { getCategoryTree, moveCategoryOrder } from "@/lib/db/category-tree";
 
-beforeEach(() => resetDb());
+withTestDb();
 const YEAR = new Date().getFullYear();
 const mk = async (name: string, sortOrder: number, parentId: number | null = null) =>
   (await db.insert(categories).values({ name, sortOrder, parentId }).returning())[0];

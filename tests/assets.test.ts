@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { resetDb } from "./helpers/db";
+import { describe, expect, it } from "vitest";
+import { withTestDb } from "./helpers/db";
 import {
   addAsset,
   addValuation,
@@ -15,7 +15,7 @@ import {
   unarchiveAsset,
 } from "@/lib/db/assets";
 
-beforeEach(() => resetDb());
+withTestDb();
 
 describe("assets", () => {
   it("is created together with its first valuation - never zero valuations", async () => {

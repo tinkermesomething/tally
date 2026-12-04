@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { resetDb } from "./helpers/db";
+import { describe, expect, it } from "vitest";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { categories, categoryEntries, incomeEntries, incomeSources } from "@/lib/db/schema";
 import { PUT as putIncome } from "@/app/api/v1/income/entries/route";
@@ -13,7 +13,7 @@ function req(body: unknown) {
   });
 }
 
-beforeEach(resetDb);
+withTestDb();
 
 // API.md documents months as 1-12, and so does the schema/grid.
 describe("API month range is 1-12 (matches DB + API.md)", () => {

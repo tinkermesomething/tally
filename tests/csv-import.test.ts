@@ -1,13 +1,13 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { bankAccounts, categories, expenseEntries, importedTransactions, incomeSources, payPeriodAnchors } from "@/lib/db/schema";
 import { addCategoryRule, stageImportedTransactions, syncAllBankAccounts, syncBankAccount } from "@/lib/db/bank-sync";
 import { createCsvAccount, getSavedMapping, importCsvTransactions, previewCsvImport, type CsvTransactionInput } from "@/lib/db/csv-import";
 import type { CsvMapping } from "@/lib/csv-import";
 
-beforeEach(() => resetDb());
+withTestDb();
 
 const linked = async (name = "NatWest") =>
   (await db.insert(bankAccounts).values({ provider: "gocardless", institutionId: "i", requisitionId: "r" + name, externalAccountId: "e" + name, displayName: name, consentExpiresAt: new Date(Date.now() + 9e9) }).returning())[0];

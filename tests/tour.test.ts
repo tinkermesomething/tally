@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
-import { resetDb } from "./helpers/db";
+import { describe, expect, it } from "vitest";
+import { withTestDb } from "./helpers/db";
 import { getAppSettings, updateAppSettings } from "@/lib/db/settings";
 import { TOUR_STEPS, nextStep, previousStep, stepsToShow } from "@/lib/help/tour";
 
@@ -88,7 +88,7 @@ describe("tour anchors", () => {
 });
 
 describe("tour_seen", () => {
-  beforeEach(() => resetDb());
+  withTestDb();
 
   it("starts false for a new account, and marking it seen twice is harmless", async () => {
     expect((await getAppSettings()).tourSeen).toBe(false);

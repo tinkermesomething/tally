@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it } from "vitest";
-import { resetDb } from "./helpers/db";
+import { describe, expect, it } from "vitest";
+import { withTestDb } from "./helpers/db";
 import { db } from "@/lib/db";
 import { bankAccounts } from "@/lib/db/schema";
 import { getPendingPreview, getRecentTransactions, setBankAccountAlias, stageImportedTransactions } from "@/lib/db/bank-sync";
 import { accountDisplayName, accountLabels } from "@/lib/accounts";
 
-beforeEach(() => resetDb());
+withTestDb();
 const mk = async (displayName: string) =>
   (await db.insert(bankAccounts).values({ provider: "gocardless", institutionId: "i", requisitionId: "r" + displayName + Math.random(), externalAccountId: "e" + Math.random(), displayName, consentExpiresAt: new Date(Date.now() + 9e9) }).returning())[0];
 

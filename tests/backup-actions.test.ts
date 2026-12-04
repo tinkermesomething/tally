@@ -10,7 +10,7 @@ vi.mock("next/headers", () => ({
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { asSignedInUser } from "./helpers/user";
 import { auditLog } from "@/lib/db/schema";
 import { resetAutoBackupSettings, saveAutoBackupSettings } from "@/app/settings/backup-actions";
@@ -19,8 +19,8 @@ import { getSystemConn } from "@/lib/db/system-connection";
 
 const dir = () => fs.mkdtempSync(path.join(os.tmpdir(), "tally-ba-"));
 
+withTestDb();
 beforeEach(() => {
-  resetDb();
   fwdFor.value = "7.7.7.7";
   process.env.AUTH_SECRET = "test-secret";
 });

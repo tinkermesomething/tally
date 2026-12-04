@@ -3,7 +3,8 @@ import Database from "better-sqlite3";
 import { drizzle } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import * as schema from "@/lib/db/schema";
-import { enterUserDb } from "@/lib/db/context";
+import { aroundEach } from "vitest";
+import { runWithUserDb } from "@/lib/db/context";
 import { getSystemConn } from "@/lib/db/system-connection";
 import { closeAllForTests } from "@/lib/db/pool";
 import type { UserConn } from "@/lib/db/connection";
@@ -27,16 +28,17 @@ function openPlainTestDb(databasePath: string): UserConn {
 let conn: UserConn | null = null;
 let migrated = false;
 
-/** Applies the real migrations once per test file, then empties every table
- * so each test starts from a blank DB. Also (re-)establishes the active
- * per-connection context for whatever runs next (see lib/db/context.ts's
- * enterUserDb) - called again on every test, not just once, since
- * there's no single guarantee that Node's AsyncLocalStorage context set in
- * one `it()` is still the active one by the time the next `it()` runs
- * (nothing in this app relies on that holding; re-entering it is free). */
-export function resetDb() {
+/** Gives every test in the file a blank database, active for the test and its
+ * own hooks. Call once at the top level (or inside a `describe`). */
+export function withTestDb() {
+  aroundEach(async (runTest) => {
+    await runWithUserDb(resetDb(), runTest);
+  });
+}
+
+/** Applies the real migrations once per test file, then empties every table. */
+function resetDb(): UserConn {
   conn ??= openPlainTestDb(process.env.DATABASE_PATH ?? ":memory:");
-  enterUserDb(conn);
   if (!migrated) {
     migrate(conn.db, { migrationsFolder: path.join(process.cwd(), "drizzle") });
     migrated = true;
@@ -61,10 +63,11 @@ export function resetDb() {
   sys.sqlite.pragma("foreign_keys = ON");
 
   // Any real per-user encrypted connection a previous test opened (via
-  // resolveAndEnterCurrentUser) must not leak into the next one - each
+  // resolveCurrentUser) must not leak into the next one - each
   // test that needs one gets a fresh user id (users.id is a real
   // AUTOINCREMENT, never reused even after the delete above) and so would
   // open a distinct file regardless, but closing here avoids piling up
   // open file handles across a whole file's worth of tests.
   closeAllForTests();
+  return conn;
 }

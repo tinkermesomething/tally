@@ -1,9 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { email: "t@t", sub: "test-sub" } }) }));
 vi.mock("next/cache", () => ({ revalidatePath() {} }));
 
-import { resetDb } from "./helpers/db";
+import { withTestDb } from "./helpers/db";
 import { asSignedInUser } from "./helpers/user";
 import { db } from "@/lib/db";
 import { incomeTransactions } from "@/lib/db/schema";
@@ -15,7 +15,7 @@ import { addLedgerEntry } from "@/app/debt/actions";
 
 const YEAR = 2026;
 
-beforeEach(() => resetDb());
+withTestDb();
 
 describe("logIncome writes a real income_transactions row, not just the budgeted figure", () => {
   it(
