@@ -1,7 +1,7 @@
 "use client";
 
 import { parsePounds } from "@/lib/money-input";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { ChevronDown, Trash2 } from "lucide-react";
 import { editExpenseEntry, removeExpenseEntry, editIncomeTransaction, removeIncomeTransaction } from "@/app/grid/actions";
 import { formatPence } from "@/lib/money";
@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { expenseToEntryRow } from "@/lib/entry-row";
 import { cn } from "@/lib/utils";
+import { useStateFrom } from "@/lib/hooks";
 
 type Filter = "all" | "income" | "expense";
 
@@ -36,7 +37,8 @@ export function EntriesTable({
   accounts: { id: number; name: string }[];
 } & ReclassifyLists) {
   const { currency, dateFormat } = useAppSettings();
-  const [rows, setRows] = useState(entries);
+  // Moving entries changes names, months and tags on the server: take the fresh list.
+  const [rows, setRows] = useStateFrom(entries, (list) => list);
   const [, startTransition] = useTransition();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
@@ -44,9 +46,6 @@ export function EntriesTable({
   const [moving, setMoving] = useState<EntryRow[] | null>(null);
   const [ruleContext, setRuleContext] = useState<RuleContext | null>(null);
   const ruleCount = useRef(0);
-
-  // Moving entries changes names, months and tags on the server: take the fresh list.
-  useEffect(() => setRows(entries), [entries]);
 
   const filtered = useMemo(() => (filter === "all" ? rows : rows.filter((r) => r.kind === filter)), [rows, filter]);
 

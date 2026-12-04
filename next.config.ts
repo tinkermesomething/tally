@@ -3,6 +3,8 @@ import createNextIntlPlugin from "next-intl/plugin";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Next.js 16.4 otherwise writes an AGENTS.md into the repo on every `next dev`.
+  agentRules: false,
   // Next.js auto-externalizes well-known native-addon packages (plain
   // better-sqlite3 is already on that built-in list) so their compiled
   // .node binding resolves via real node_modules paths at runtime instead

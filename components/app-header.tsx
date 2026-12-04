@@ -1,3 +1,4 @@
+import { EXPIRY_WARNING_DAYS, daysUntil } from "@/lib/consent";
 import Link from "next/link";
 import { LogOut } from "lucide-react";
 import { getTranslations } from "next-intl/server";
@@ -49,7 +50,6 @@ const DESKTOP_REVIEW_LABEL_KEY = "importReview";
 // Nd" warning badge - a connection this close to lapsing (or already
 // lapsed) is the actionable case, not every account regardless of how much
 // runway it has left.
-const EXPIRY_WARNING_DAYS = 14;
 
 export async function AppHeader() {
   // Rendered as its own component inside the root layout's JSX, not called
@@ -103,7 +103,7 @@ export async function AppHeader() {
         const expiring = !features.bankSync
           ? 0
           : (await getBankAccounts()).filter(
-              (a) => (a.consentExpiresAt.getTime() - Date.now()) / 86_400_000 <= EXPIRY_WARNING_DAYS
+              (a) => daysUntil(a.consentExpiresAt) <= EXPIRY_WARNING_DAYS
             ).length;
         const bills = await getUpcomingBills(BILL_DUE_SOON_DAYS);
         const settings = await getAppSettings();

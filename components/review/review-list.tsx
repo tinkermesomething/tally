@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useCallback, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Inbox } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ import { NEW_PERSON, usePersonSelection } from "@/components/grid/person-picker"
 import { findLoansSourceId } from "@/lib/loans";
 import { amountText, fuzzyScore } from "@/lib/fuzzy";
 import { FIELD_COLOR } from "@/lib/field-colors";
+import { useStateFrom } from "@/lib/hooks";
 import {
   bulkIgnoreImportedTransactions,
   bulkCategorizeImportedTransactionsAsExpense,
@@ -45,7 +46,13 @@ export function ReviewList({
   incomeSources: { id: number; name: string; requiresDebtPerson: boolean }[];
   people: { id: number; name: string }[];
 }) {
-  const [selected, setSelected] = useState<Set<number>>(new Set());
+  // Rows that left the list (categorized by a rule, ignored elsewhere) must
+  // not stay selected - a later bulk action would be fed ids that are no
+  // longer pending.
+  const [selected, setSelected] = useStateFrom(transactions, (list, previous: Set<number> = new Set()) => {
+    const ids = new Set(list.map((t) => t.id));
+    return new Set([...previous].filter((id) => ids.has(id)));
+  });
   const [query, setQuery] = useState("");
   const [accountFilter, setAccountFilter] = useState("all");
   const [bulkCategoryId, setBulkCategoryId] = useState("");
@@ -89,17 +96,6 @@ export function ReviewList({
     setRuleContext(null);
     if (applied) startRefresh(() => router.refresh());
   }
-
-  // Rows that left the list (categorized by a rule, ignored elsewhere) must
-  // not stay selected - a later bulk action would be fed ids that are no
-  // longer pending.
-  useEffect(() => {
-    const ids = new Set(transactions.map((t) => t.id));
-    setSelected((prev) => {
-      const next = new Set([...prev].filter((id) => ids.has(id)));
-      return next.size === prev.size ? prev : next;
-    });
-  }, [transactions]);
 
   // A provisional match (pencilled-in draft awaiting Confirm/Discard) needs
   // individual attention - bulk-ignoring or bulk-approving it alongside
@@ -200,9 +196,7 @@ export function ReviewList({
   const allSelectedExpense = selectedTransactions.length > 0 && selectedTransactions.every((t) => t.amountPence < 0);
   const allSelectedIncome = selectedTransactions.length > 0 && selectedTransactions.every((t) => t.amountPence > 0);
   const bulkRequiredSource = allSelectedIncome && !!incomeSources.find((s) => String(s.id) === bulkIncomeSourceId)?.requiresDebtPerson;
-  useEffect(() => {
-    if (bulkRequiredSource) setBulkTagDebt(true);
-  }, [bulkRequiredSource]);
+  const bulkTagged = bulkTagDebt || bulkRequiredSource;
 
   function handleBulkTagChange(next: boolean) {
     if (bulkRequiredSource) return;
@@ -237,7 +231,6 @@ export function ReviewList({
   function bulkApprove() {
     if (!bulkValue) return approveEachOwn();
     const ids = selectedTransactions.map((t) => t.id);
-    const bulkTagged = bulkTagDebt || bulkRequiredSource;
     if (bulkTagged && !bulkPerson.personId) {
       setBulkError(bulkRequiredSource ? "This source requires who the money is from." : allSelectedIncome ? "Pick who you borrowed this from, or turn off the loan tag." : "Pick who this repayment is to, or turn off the debt tag.");
       return;
@@ -365,7 +358,7 @@ export function ReviewList({
             <DebtTagControl
               kind={allSelectedIncome ? "loan" : "repayment"}
               idPrefix="bulk"
-              tagDebt={bulkTagDebt}
+              tagDebt={bulkTagged}
               onTagDebtChange={handleBulkTagChange}
               people={people}
               personId={bulkPerson.personId}

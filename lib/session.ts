@@ -1,5 +1,5 @@
 /** Server actions are public HTTP endpoints, so each one verifies the
- * session itself instead of relying only on middleware.ts (one matcher
+ * session itself instead of relying only on proxy.ts (one matcher
  * regression there would otherwise expose every action).
  *
  * This is `withCurrentUser` (lib/db/current-user.ts) under the name every

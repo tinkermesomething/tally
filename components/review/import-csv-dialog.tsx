@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,9 +8,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { DELIMITERS, detectDelimiter, type Delimiter } from "@/lib/csv";
+import { DELIMITERS, type Delimiter } from "@/lib/csv";
+import { chooseColumns, guessColumns, type CsvColumns } from "@/lib/csv-columns";
+import { useDebouncedAnswer } from "@/lib/hooks";
 import { decodeCsv } from "@/lib/csv-decode";
-import { detectDateFormat, detectSign, guessMapping, layoutOf, layoutStatus, mapCsvRows, splitTable, type CsvMapping } from "@/lib/csv-import";
+import { detectDateFormat, layoutOf, mapCsvRows, splitTable, type CsvMapping } from "@/lib/csv-import";
 import { formatPence } from "@/lib/money";
 import { formatDate } from "@/lib/date-format";
 import { useAppSettings } from "@/components/providers/app-settings-provider";
@@ -18,7 +20,7 @@ import { HelpTip } from "@/components/help-tip";
 import { importCsv, previewCsv, readPdfFile } from "@/app/review/csv-actions";
 import { describePdfSummary, type PdfSummary } from "@/lib/pdf-summary";
 import type { FileKind } from "@/lib/csv-mappings";
-import type { CsvImportPlan, CsvImportResult, DuplicatePolicy } from "@/lib/db/csv-import";
+import type { CsvImportResult, DuplicatePolicy } from "@/lib/db/csv-import";
 
 /** `mapping` is the confirmed columns for CSV files, `pdfMapping` for PDF statements (laid out differently). */
 export type CsvAccountOption = { id: number; name: string; csvOnly: boolean; mapping: CsvMapping | null; pdfMapping?: CsvMapping | null };
@@ -49,22 +51,22 @@ export function ImportCsvDialog({ accounts, preload, onClose }: { accounts: CsvA
   const [kind, setKind] = useState<FileKind>(preload?.kind ?? "csv");
   // For a PDF: what Tally read from it, so the person can compare with the bank.
   const [pdfSummary, setPdfSummary] = useState<PdfSummary | null>(preload?.summary ?? null);
-  const [mapping, setMapping] = useState<CsvMapping | null>(null);
+  const savedColumns = (id: string, fileKind: FileKind) => {
+    const chosen = accounts.find((a) => String(a.id) === id);
+    return fileKind === "pdf" ? chosen?.pdfMapping : chosen?.mapping;
+  };
+  // A file that came with `preload` is ready from the first render.
+  const [columnChoice, setColumnChoice] = useState<CsvColumns | null>(() =>
+    preload ? chooseColumns(preload.text, savedColumns(startAccount, preload.kind ?? "csv"), dateFormat) : null,
+  );
+  const mapping = columnChoice?.mapping ?? null;
   const [policy, setPolicy] = useState<DuplicatePolicy>("flag");
-  const [plan, setPlan] = useState<CsvImportPlan | null>(null);
-  const [planError, setPlanError] = useState<string | null>(null);
   const [result, setResult] = useState<CsvImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [readingPdf, setReadingPdf] = useState(false);
-  const [layoutNote, setLayoutNote] = useState<string | null>(null);
-  // What Tally worked out about the sign of the amounts, for a freshly guessed mapping.
-  const [signNote, setSignNote] = useState<{ text: string | null; unsure: boolean } | null>(null);
   const [signChosen, setSignChosen] = useState(false);
   const [pending, startTransition] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
-  const planRequest = useRef(0);
-
-  const account = accounts.find((a) => String(a.id) === accountId) ?? null;
 
   function reset() {
     setAccountId(accounts[0] ? String(accounts[0].id) : NEW_ACCOUNT);
@@ -73,57 +75,28 @@ export function ImportCsvDialog({ accounts, preload, onClose }: { accounts: CsvA
     setText(null);
     setPdfSummary(null);
     setKind("csv");
-    setMapping(null);
+    setColumnChoice(null);
     setPolicy("flag");
-    setPlan(null);
-    setPlanError(null);
     setResult(null);
     setError(null);
-    setLayoutNote(null);
-    setSignNote(null);
     setSignChosen(false);
   }
 
-  /** A fresh guess, plus what Tally could tell about which way round the amounts are. */
-  function freshGuess(content: string, delimiter: Delimiter): CsvMapping {
-    const guess = guessMapping(content, delimiter, dateFormat);
-    const sign = detectSign(content, guess);
-    setSignNote({ text: sign.note, unsure: sign.certainty === "unsure" });
+  function showColumns(next: CsvColumns) {
+    setColumnChoice(next);
     setSignChosen(false);
-    return guess;
   }
 
-  /** The account's saved mapping when this file is laid out like the one it
-   * was confirmed on; otherwise a fresh guess, with a note saying why. */
-  function chooseMapping(content: string, acct: CsvAccountOption | null, fileKind: FileKind = kind): CsvMapping {
-    const delimiter = detectDelimiter(content);
-    const saved = fileKind === "pdf" ? acct?.pdfMapping : acct?.mapping;
-    setLayoutNote(null);
-    setSignNote(null);
-    if (saved) {
-      const layout = layoutStatus(content, saved);
-      if (layout.state === "changed") {
-        setLayoutNote(`This file is laid out differently from the last one imported into this account. ${layout.reason} Check the columns below.`);
-      } else {
-        const probe = splitTable(content, { ...saved });
-        if (!saved.hasHeader || probe.headers.length > 0) {
-          const check = mapCsvRows(content, saved);
-          if (check.rows.length > 0 && check.errors.length <= check.rows.length) {
-            // Saved before status columns existed: pick one up so pending lines stay out.
-            if (saved.statusCol === undefined) return { ...saved, statusCol: guessMapping(content, delimiter, dateFormat).statusCol ?? null };
-            return saved;
-          }
-        }
-      }
-    }
-    return freshGuess(content, delimiter);
+  // Another account may bring a saved mapping for the file already loaded.
+  function changeAccount(id: string) {
+    setAccountId(id);
+    if (text !== null) showColumns(chooseColumns(text, savedColumns(id, kind), dateFormat));
   }
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     setError(null);
-    setPlan(null);
     if (file.size > MAX_BYTES) return setError("That file is over 8 MB. Split it and import in parts.");
     const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
     let content: string;
@@ -147,16 +120,8 @@ export function ImportCsvDialog({ accounts, preload, onClose }: { accounts: CsvA
     setPdfSummary(summary);
     setKind(fileKind);
     setText(content);
-    setMapping(chooseMapping(content, account, fileKind));
+    showColumns(chooseColumns(content, savedColumns(accountId, fileKind), dateFormat));
   }
-
-  // Changing the account may bring a saved mapping for the already-loaded file
-  // (and on first render, the file that came with `preload`).
-  useEffect(() => {
-    if (text !== null) setMapping(chooseMapping(text, account));
-    // only when the account changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accountId]);
 
   const mapped = useMemo(() => (text !== null && mapping ? mapCsvRows(text, mapping) : null), [text, mapping]);
   const table = useMemo(() => (text !== null && mapping ? splitTable(text, mapping) : null), [text, mapping]);
@@ -167,35 +132,22 @@ export function ImportCsvDialog({ accounts, preload, onClose }: { accounts: CsvA
     [table, mapping],
   );
 
-  // Live "what would happen" from the server, debounced, newest answer wins.
-  const rowsKey = mapped ? `${mapped.rows.length}|${mapped.rows[0]?.bookingDate}|${mapped.rows.at(-1)?.amountPence}|${accountId}` : "";
-  useEffect(() => {
-    if (!mapped || mapped.rows.length === 0) {
-      setPlan(null);
-      setPlanError(null);
-      return;
-    }
-    const id = ++planRequest.current;
-    const timer = setTimeout(async () => {
-      const res = await previewCsv({
-        accountId: accountId === NEW_ACCOUNT ? null : parseInt(accountId, 10),
-        transactions: mapped.rows.map(({ bookingDate, amountPence, payeeRaw, idHint }) => ({ bookingDate, amountPence, payeeRaw, idHint })),
-      });
-      if (id !== planRequest.current) return;
-      if (res.ok) {
-        setPlan(res.plan);
-        setPlanError(null);
-      } else {
-        setPlan(null);
-        setPlanError(res.error);
-      }
-    }, 350);
-    return () => clearTimeout(timer);
-    // rowsKey summarizes the parsed rows
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rowsKey]);
+  // Live "what would happen" from the server.
+  const planInput = useMemo(
+    () => mapped?.rows.map(({ bookingDate, amountPence, payeeRaw, idHint }) => ({ bookingDate, amountPence, payeeRaw, idHint })) ?? [],
+    [mapped],
+  );
+  const planKey = useMemo(() => (planInput.length > 0 ? JSON.stringify([accountId, planInput]) : null), [accountId, planInput]);
+  const { latest: planReply } = useDebouncedAnswer(
+    planKey,
+    () => previewCsv({ accountId: accountId === NEW_ACCOUNT ? null : parseInt(accountId, 10), transactions: planInput }),
+    350,
+    text, // another file never shows the last one's counts
+  );
+  const plan = planReply?.ok ? planReply.plan : null;
+  const planError = planReply && !planReply.ok ? planReply.error : null;
 
-  const set = (patch: Partial<CsvMapping>) => setMapping((m) => (m ? { ...m, ...patch } : m));
+  const set = (patch: Partial<CsvMapping>) => setColumnChoice((c) => (c ? { ...c, mapping: { ...c.mapping, ...patch } } : c));
 
   function submit() {
     if (!mapped || !mapping) return;
@@ -205,7 +157,7 @@ export function ImportCsvDialog({ accounts, preload, onClose }: { accounts: CsvA
       const res = await importCsv({
         accountId: accountId === NEW_ACCOUNT ? null : parseInt(accountId, 10),
         newAccountName: newName,
-        transactions: mapped.rows.map(({ bookingDate, amountPence, payeeRaw, idHint }) => ({ bookingDate, amountPence, payeeRaw, idHint })),
+        transactions: planInput,
         duplicatePolicy: policy,
         mapping: { ...mapping, ...layoutOf(text ?? "", mapping) },
         kind,
@@ -225,7 +177,7 @@ export function ImportCsvDialog({ accounts, preload, onClose }: { accounts: CsvA
     onClose?.(imported);
   }
 
-  const needsSign = !!signNote?.unsure && !signChosen;
+  const needsSign = !!columnChoice?.sign?.unsure && !signChosen;
   const importable = plan ? (policy === "skip" ? plan.fresh - plan.possibleDuplicates : plan.fresh) : 0;
 
   return (
@@ -275,7 +227,7 @@ export function ImportCsvDialog({ accounts, preload, onClose }: { accounts: CsvA
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="csv-account">Account</Label>
-                <select id="csv-account" className={selectClass} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+                <select id="csv-account" className={selectClass} value={accountId} onChange={(e) => changeAccount(e.target.value)}>
                   {accounts.map((a) => (
                     <option key={a.id} value={a.id}>
                       {a.name}
@@ -323,9 +275,9 @@ export function ImportCsvDialog({ accounts, preload, onClose }: { accounts: CsvA
                 )}
               </div>
             )}
-            {layoutNote && (
+            {columnChoice?.layoutNote && (
               <p className="rounded-lg border border-border bg-secondary p-3 text-sm" data-testid="csv-layout-changed">
-                {layoutNote}
+                {columnChoice.layoutNote}
               </p>
             )}
             {mapping && mapped && table && (
@@ -334,7 +286,7 @@ export function ImportCsvDialog({ accounts, preload, onClose }: { accounts: CsvA
                   <div className="flex flex-wrap items-end gap-3">
                     <div className="space-y-1">
                       <Label htmlFor="csv-delim">Separator</Label>
-                      <select id="csv-delim" className={selectClass} value={mapping.delimiter} onChange={(e) => text !== null && setMapping(freshGuess(text, e.target.value as Delimiter))}>
+                      <select id="csv-delim" className={selectClass} value={mapping.delimiter} onChange={(e) => text !== null && showColumns(guessColumns(text, e.target.value as Delimiter, dateFormat, columnChoice?.layoutNote))}>
                         {DELIMITERS.map((d) => (
                           <option key={d.value} value={d.value}>{d.label}</option>
                         ))}
@@ -429,9 +381,9 @@ export function ImportCsvDialog({ accounts, preload, onClose }: { accounts: CsvA
                         <input type="radio" name="csv-sign" checked={mapping.flipSign} onChange={() => { set({ flipSign: true }); setSignChosen(true); }} />
                         money spent (spending is positive, as on many credit cards)
                       </label>
-                      {signNote?.text && (
+                      {columnChoice?.sign?.text && (
                         <p className={needsSign ? "text-xs font-medium text-status-critical" : "text-xs text-muted-foreground"} data-testid="csv-sign-note">
-                          {signNote.text}
+                          {columnChoice?.sign.text}
                         </p>
                       )}
                     </fieldset>

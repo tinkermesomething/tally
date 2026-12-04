@@ -55,7 +55,7 @@ export async function migrateLegacyDataForCurrentUser(): Promise<
   { migrated: true; report: MigrateLegacyRow[] } | { migrated: false; reason: string }
 > {
   const legacyPath = process.env.DATABASE_PATH ?? "./config/tally.db";
-  if (!fs.existsSync(legacyPath)) {
+  if (!fs.existsSync(/* turbopackIgnore: true */ legacyPath)) {
     return { migrated: false, reason: "No legacy database file found - there's nothing to migrate." };
   }
 

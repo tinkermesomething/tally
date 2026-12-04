@@ -60,9 +60,9 @@ export function RuleDialog({
   ...lists
 }: { context: RuleContext | null; onClose: (applied: boolean) => void } & Lists) {
   const applied = useRef(false);
-  const lastContext = useRef<RuleContext | null>(null);
-  if (context) lastContext.current = context;
-  const shown = context ?? lastContext.current; // keeps the body mounted while the close animation plays
+  // The last opened one keeps the body mounted while the close animation plays.
+  const [shown, setShown] = useState(context);
+  if (context && context !== shown) setShown(context);
 
   useEffect(() => {
     applied.current = false;
@@ -120,9 +120,7 @@ function RuleDialogBody({
   }, []);
 
   const requiredSource = !ignoring && isIncome && !!incomeSources.find((s) => String(s.id) === incomeSourceId)?.requiresDebtPerson;
-  useEffect(() => {
-    if (requiredSource) setTagDebt(true);
-  }, [requiredSource]);
+  const tagged = tagDebt || requiredSource;
 
   function handleTagDebtChange(next: boolean) {
     if (requiredSource) return;
@@ -149,7 +147,7 @@ function RuleDialogBody({
       ? {
           categoryId: parseInt(categoryId, 10),
           // a person / bucket still to be created counts as chosen (-1): the list only needs to know a tag is coming
-          debtPersonId: tagDebt && personId ? (personId === NEW_PERSON ? -1 : parseInt(personId, 10)) : undefined,
+          debtPersonId: tagged && personId ? (personId === NEW_PERSON ? -1 : parseInt(personId, 10)) : undefined,
           savingsBucketId: toSavings && bucketId ? (bucketId === NEW_BUCKET ? -1 : parseInt(bucketId, 10)) : undefined,
         }
       : undefined;
@@ -162,17 +160,17 @@ function RuleDialogBody({
   function submit(apply: boolean) {
     if (!parsed.ok) return setError(parsed.error);
     if (!hasTarget) return setError(isIncome ? "Pick an income source." : "Pick a category.");
-    const tagged = !ignoring && (tagDebt || requiredSource);
-    if (tagged && !personId) {
+    const withPerson = !ignoring && tagged;
+    if (withPerson && !personId) {
       return setError(requiredSource ? "This source requires who the money is from." : isIncome ? "Pick who you borrowed this from, or turn off the loan tag." : "Pick who this repayment is to, or turn off the debt tag.");
     }
-    if (tagged && personId === NEW_PERSON && !newPersonName.trim()) return setError("Enter their name.");
+    if (withPerson && personId === NEW_PERSON && !newPersonName.trim()) return setError("Enter their name.");
     if (!ignoring && !isIncome && toSavings && !bucketId) return setError("Pick a savings bucket (or create one), or untick \"Tag as savings\".");
     if (!ignoring && !isIncome && toSavings && bucketId === NEW_BUCKET && !newBucketName.trim()) return setError("Enter a name for the new savings bucket.");
     setError(null);
     startSaving(async () => {
       try {
-        const debtPersonId = tagged ? await resolvePersonId() : undefined;
+        const debtPersonId = withPerson ? await resolvePersonId() : undefined;
         const target = ignoring
           ? ({ targetType: "ignore" } as const)
           : isIncome
@@ -295,7 +293,7 @@ function RuleDialogBody({
           {!ignoring && !isIncome && (
             <SavingsTagField buckets={buckets} checked={toSavings} onCheckedChange={setToSavings} bucketId={bucketId} onBucketIdChange={setBucketId} newBucketName={newBucketName} onNewBucketNameChange={setNewBucketName} />
           )}
-          {!ignoring && (tagDebt || requiredSource) && (
+          {!ignoring && tagged && (
             <PersonPickerField
               idPrefix="rule-dialog"
               label={isIncome ? "Borrowed from" : "Paying back"}

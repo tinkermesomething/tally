@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { toResult, type ActionResult } from "@/lib/action-result";
 import { requireSession } from "@/lib/session";
 import { assertNonNegativePounds, assertPositivePounds } from "@/lib/validate";
@@ -78,11 +79,13 @@ export async function editBucket(id: number, form: BucketForm): Promise<ActionRe
   );
 }
 
-export async function removeBucket(id: number) {
-  return requireSession(async () => {
+/** `thenList` is for the bucket's own page, which has nothing left to show. */
+export async function removeBucket(id: number, thenList = false) {
+  await requireSession(async () => {
     await archiveBucket(id);
     refresh(id);
   });
+  if (thenList) redirect("/savings");
 }
 
 export async function restoreBucket(id: number) {

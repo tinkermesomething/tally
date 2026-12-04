@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { runAction } from "@/lib/action-result";
 import { beginPressAndHold } from "@/components/grid/press-and-hold-reorder";
 
@@ -12,8 +12,6 @@ import { beginPressAndHold } from "@/components/grid/press-and-hold-reorder";
 export function useRowDrag(save: (id: number, toIndex: number) => Promise<unknown>) {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const saveRef = useRef(save);
-  saveRef.current = save;
   // The drag keeps rows displaced until the saved order has rendered: this
   // resolves the controller's promise when the transition has finished.
   const settled = useRef<{ resolve: () => void; reject: (e: unknown) => void; failed: boolean } | null>(null);
@@ -26,7 +24,7 @@ export function useRowDrag(save: (id: number, toIndex: number) => Promise<unknow
     }
   }, [pending]);
 
-  const onPointerDown = useCallback((e: React.PointerEvent<HTMLElement>, group: string, id: number, childGroupPrefix?: string) => {
+  function onPointerDown(e: React.PointerEvent<HTMLElement>, group: string, id: number, childGroupPrefix?: string) {
     const row = e.currentTarget.closest<HTMLElement>("[data-reorder-id]");
     if (!row) return;
     // A search filter hides rows, so a drop position would not match the saved order.
@@ -41,13 +39,13 @@ export function useRowDrag(save: (id: number, toIndex: number) => Promise<unknow
           settled.current = { resolve, reject, failed: false };
           setError(null);
           startTransition(async () => {
-            const failure = await runAction(() => saveRef.current(id, toIndex));
+            const failure = await runAction(() => save(id, toIndex));
             if (failure && settled.current) settled.current.failed = true;
             setError(failure);
           });
         }),
     });
-  }, []);
+  }
 
   return { onPointerDown, error };
 }

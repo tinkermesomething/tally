@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 import { ACCENT_VARS, DEFAULT_ACCENT, accentApply, parseAccent, type AccentApply } from "@/lib/accent";
 
 const STORAGE_KEY = "tally-accent";
@@ -43,27 +43,40 @@ type AccentContextValue = {
 
 const AccentContext = createContext<AccentContextValue | null>(null);
 
+// This page's own pick, kept even where localStorage is unavailable.
+let picked: string | null = null;
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+function storedAccent(): string {
+  if (picked) return picked;
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (parseAccent(stored)) return stored!;
+  } catch {
+    // localStorage unavailable (private mode, etc.) - fall back to default
+  }
+  return DEFAULT_ACCENT;
+}
+
+function setAccent(next: string) {
+  if (!parseAccent(next)) return;
+  picked = next;
+  try {
+    localStorage.setItem(STORAGE_KEY, next);
+  } catch {
+    // best-effort only
+  }
+  listeners.forEach((listener) => listener());
+}
+
 export function AccentProvider({ children }: { children: React.ReactNode }) {
-  const [accent, setAccentState] = useState<string>(DEFAULT_ACCENT);
-
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      if (parseAccent(stored)) setAccentState(stored!);
-    } catch {
-      // localStorage unavailable (private mode, etc.) - fall back to default
-    }
-  }, []);
-
-  const setAccent = useCallback((next: string) => {
-    if (!parseAccent(next)) return;
-    setAccentState(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      // best-effort only
-    }
-  }, []);
+  // The server cannot know the stored accent, so it renders the default one.
+  const accent = useSyncExternalStore(subscribe, storedAccent, () => DEFAULT_ACCENT);
 
   // The one place that touches the document (and what the no-flash script reads).
   useEffect(() => {

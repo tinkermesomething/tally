@@ -65,6 +65,7 @@ export function AppLockPanel({ enabled }: { enabled: boolean }) {
           {enabled && (
             <>
               {/* A full navigation to a route that swaps the cookie - not a server action, see that route's comment. */}
+              {/* eslint-disable-next-line @next/next/no-location-assign-relative-destination -- an API route, not a page */}
               <Button type="button" size="sm" variant="outline" onClick={() => window.location.assign("/api/desktop/lock")}>
                 Lock now
               </Button>

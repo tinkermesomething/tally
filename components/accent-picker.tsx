@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Check, Palette, Sun, Moon } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { ACCENTS, parseAccent } from "@/lib/accent";
 import { SpecialPicker } from "@/components/special-picker";
 import { useAccent } from "@/components/providers/accent-provider";
 import { cn } from "@/lib/utils";
+import { useIsMounted } from "@/lib/hooks";
 
 type Tab = "colours" | "duo" | "special";
 const TABS: { id: Tab; label: string }[] = [
@@ -33,8 +34,7 @@ export function AccentPicker() {
   // undefined during SSR/first paint, so rendering off it before mount
   // would flash the wrong icon or mismatch hydration.
   const { resolvedTheme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useIsMounted();
 
   const duo = spec?.kind === "duo" ? spec.colors : (["#2a78d6", "#eb6834"] as [string, string]);
   const solid = spec?.kind === "solid" ? spec.color : "#2a78d6";

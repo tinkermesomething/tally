@@ -130,9 +130,8 @@ export function ReviewTransactionRow({
   // from them (both land on the Debt ledger).
   const isIncome = transaction.amountPence > 0;
   const requiredSource = isIncome && !!incomeSources.find((s) => String(s.id) === incomeSourceId)?.requiresDebtPerson;
-  useEffect(() => {
-    if (requiredSource) setTagDebt(true);
-  }, [requiredSource]);
+  // A source that needs a person turns the tag on for as long as it is chosen.
+  const tagged = tagDebt || requiredSource;
 
   function handleTagDebtChange(next: boolean) {
     if (requiredSource) return;
@@ -151,7 +150,6 @@ export function ReviewTransactionRow({
     if (isIncome ? !incomeSourceId : !categoryId) {
       return isIncome ? "Pick an income source first." : "Pick a category first.";
     }
-    const tagged = tagDebt || requiredSource;
     if (tagged && !personId) {
       return isIncome
         ? requiredSource
@@ -463,7 +461,7 @@ export function ReviewTransactionRow({
               isIncome,
               initialCategoryId: categoryId,
               initialIncomeSourceId: incomeSourceId,
-              initialTagDebt: (tagDebt || requiredSource) && !!personId && personId !== NEW_PERSON,
+              initialTagDebt: tagged && !!personId && personId !== NEW_PERSON,
               initialPersonId: personId !== NEW_PERSON ? personId : "",
             })
           }
@@ -478,7 +476,7 @@ export function ReviewTransactionRow({
         <DebtTagControl
           kind={isIncome ? "loan" : "repayment"}
           idPrefix={`review-${transaction.id}`}
-          tagDebt={tagDebt}
+          tagDebt={tagged}
           onTagDebtChange={handleTagDebtChange}
           people={people}
           personId={personId}

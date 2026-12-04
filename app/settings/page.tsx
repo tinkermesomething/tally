@@ -38,6 +38,7 @@ import type { AutoBackupView } from "@/components/settings/auto-backup-panel";
 import { describeSchedule } from "@/lib/auto-backup-settings";
 import { autoBackupStatus } from "@/lib/auto-backup";
 import { BankAccountSettingsRow } from "@/components/settings/bank-account-settings-row";
+import { daysUntil } from "@/lib/consent";
 import { CategoryRuleSettingsRow } from "@/components/settings/category-rule-settings-row";
 import { AddCategoryRuleDialog } from "@/components/settings/add-category-rule-dialog";
 import { ConnectBankAccountDialog } from "@/components/settings/connect-bank-account-dialog";
@@ -466,7 +467,7 @@ export default async function SettingsPage({
                     alias={a.alias}
                     recent={recentByAccount.get(a.id) ?? []}
                     provider={a.provider}
-                    consentExpiresAt={a.consentExpiresAt.toString()}
+                    expiresInDays={daysUntil(a.consentExpiresAt)}
                     lastSyncedAt={a.lastSyncedAt ? a.lastSyncedAt.toString() : null}
                   />
                 ))}

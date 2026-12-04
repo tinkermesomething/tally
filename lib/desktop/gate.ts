@@ -4,7 +4,7 @@
 // local user, backup download and restore included. Every request must come
 // from the app's own window. (Not a defence against malware running as the
 // same OS user: it can read the server's environment. The OS user is the
-// real boundary.) Edge-safe (WebCrypto only): middleware.ts runs it.
+// real boundary.) Edge-safe (WebCrypto only): proxy.ts runs it.
 //
 // How the window proves it: the launcher gives the server a random
 // LAUNCH_TOKEN and opens the window at /api/desktop/enter?t=<token>. That

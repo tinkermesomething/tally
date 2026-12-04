@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
+import { useDebouncedAnswer } from "@/lib/hooks";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { OptionPicker } from "@/components/review/option-picker";
@@ -46,11 +47,9 @@ export function ReclassifyDialog({
   const [kind, setKind] = useState<EntryKind>(() => (kinds.includes(entries[0].kind) ? entries[0].kind : (kinds[0] ?? "expense")));
   const [targetId, setTargetId] = useState("");
   const { personId, setPersonId, newPersonName, setNewPersonName } = usePersonSelection();
-  const [preview, setPreview] = useState<ReclassifyResult | null>(null);
   const [done, setDone] = useState<ReclassifyResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<{ key: string | null; message: string } | null>(null);
   const [saving, startSaving] = useTransition();
-  const request = useRef(0);
 
   const source = kind === "income" ? incomeSources.find((s) => String(s.id) === targetId) : undefined;
   const needsPerson = !!source?.requiresDebtPerson && entries.some((e) => e.debtPersonId === null || e.kind !== "income");
@@ -68,31 +67,19 @@ export function ReclassifyDialog({
             ...(needsPerson ? (personId === NEW_PERSON ? { newPersonName } : { debtPersonId: parseInt(personId, 10) }) : {}),
           };
   }
-  const targetKey = JSON.stringify(target);
+  // The chosen entries are fixed while the window is open, so the target alone names the question.
+  const targetKey = target ? JSON.stringify(target) : null;
   const refs = entries.map((e) => ({ kind: e.kind, id: e.id }));
-
-  useEffect(() => {
-    const mine = ++request.current;
-    setPreview(null);
-    setError(null);
-    if (!target) return;
-    const wait = setTimeout(async () => {
-      const res = await previewMove(refs, target);
-      if (mine !== request.current) return; // a newer choice is on its way
-      if (res.ok) setPreview(res.data);
-      else setError(res.error);
-    }, 250);
-    return () => clearTimeout(wait);
-    // the chosen entries are fixed while the window is open
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetKey]);
+  const { fresh } = useDebouncedAnswer(targetKey, () => previewMove(refs, target!), 250);
+  const preview = fresh?.ok ? fresh.data : null;
+  const error = saveError && saveError.key === targetKey ? saveError.message : fresh && !fresh.ok ? fresh.error : null;
 
   function save() {
     if (!target) return;
     const chosen = target;
     startSaving(async () => {
       const res = await moveEntries(refs, chosen);
-      if (!res.ok) return setError(res.error);
+      if (!res.ok) return setSaveError({ key: targetKey, message: res.error });
       if (res.data.ruleConflicts.length === 0 && !res.data.ruleSeed) return onClose(true);
       setDone(res.data);
     });

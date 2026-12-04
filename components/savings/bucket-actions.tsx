@@ -16,8 +16,7 @@ export function ArchiveBucketButton({ bucketId, redirectHome = false }: { bucket
       aria-label="Archive bucket"
       onClick={() =>
         startTransition(async () => {
-          await removeBucket(bucketId);
-          if (redirectHome) window.location.assign("/savings");
+          await removeBucket(bucketId, redirectHome);
         })
       }
     >

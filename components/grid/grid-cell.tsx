@@ -1,7 +1,8 @@
 "use client";
 
 import { parsePounds } from "@/lib/money-input";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
+import { useStateFrom } from "@/lib/hooks";
 import { Undo2 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,8 @@ import {
   PopoverPositioner,
   PopoverPopup,
 } from "@/components/ui/popover";
+
+const asInput = (pence: number | undefined) => (pence !== undefined ? (pence / 100).toFixed(2) : "");
 
 export function GridCell({
   amountPence,
@@ -75,9 +78,9 @@ export function GridCell({
 }) {
   const { currency } = useAppSettings();
   const [pending, startTransition] = useTransition();
-  const [value, setValue] = useState(
-    amountPence !== undefined ? (amountPence / 100).toFixed(2) : ""
-  );
+  // Follows the saved amount, so a committed "10" settles on "10.00" once it
+  // comes back from the server.
+  const [value, setValue] = useStateFrom(amountPence, asInput);
   const [confirming, setConfirming] = useState(false);
   const [viewingEntries, setViewingEntries] = useState(false);
   const canViewEntries = (categoryId !== undefined || incomeSourceId !== undefined) && year !== undefined && month !== undefined;
@@ -87,15 +90,6 @@ export function GridCell({
   const checkboxAnchorRef = useRef<HTMLSpanElement>(null);
   const paidButtonAnchorRef = useRef<HTMLButtonElement>(null);
 
-  // `value` starts from amountPence at mount, but a plain useState
-  // initializer never re-runs after that - without this, a successful
-  // commit left the box showing whatever raw text was typed ("10") forever
-  // instead of settling on the canonical "10.00" once the amountPence prop
-  // came back around through the server round-trip.
-  useEffect(() => {
-    setValue(amountPence !== undefined ? (amountPence / 100).toFixed(2) : "");
-  }, [amountPence]);
-
   function commit(raw: string) {
     if (raw.trim() === "") {
       if (amountPence === undefined) return; // already blank
@@ -104,7 +98,7 @@ export function GridCell({
     }
     const pounds = (parsePounds(raw) ?? NaN);
     if (Number.isNaN(pounds)) {
-      setValue(amountPence !== undefined ? (amountPence / 100).toFixed(2) : "");
+      setValue(asInput(amountPence));
       return;
     }
     if (pounds * 100 === amountPence) return;
@@ -112,7 +106,7 @@ export function GridCell({
   }
 
   function openConfirm() {
-    setConfirmValue(amountPence !== undefined ? (amountPence / 100).toFixed(2) : "");
+    setConfirmValue(asInput(amountPence));
     setConfirmDate(year !== undefined && month !== undefined ? defaultEntryDateFor(year, month) : "");
     setConfirmError(null);
     setConfirming(true);

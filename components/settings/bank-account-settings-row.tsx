@@ -10,6 +10,7 @@ import { formatPence } from "@/lib/money";
 import { formatDate } from "@/lib/date-format";
 import { useAppSettings } from "@/components/providers/app-settings-provider";
 import type { RecentTransaction } from "@/lib/db/bank-sync";
+import { EXPIRY_WARNING_DAYS } from "@/lib/consent";
 
 export function BankAccountSettingsRow({
   id,
@@ -17,7 +18,7 @@ export function BankAccountSettingsRow({
   alias = null,
   recent = [],
   provider,
-  consentExpiresAt,
+  expiresInDays,
   lastSyncedAt,
 }: {
   id: number;
@@ -27,7 +28,8 @@ export function BankAccountSettingsRow({
   /** The newest few transactions, so it is clear which account this is. */
   recent?: RecentTransaction[];
   provider: string;
-  consentExpiresAt: string;
+  /** Days of bank consent left; negative once it has run out. */
+  expiresInDays: number;
   lastSyncedAt: string | null;
 }) {
   const [pending, startTransition] = useTransition();
@@ -46,12 +48,9 @@ export function BankAccountSettingsRow({
       setAliasError(await runAction(() => renameBankAccount(id, next)));
     });
   }
-  const expiresInDays = Math.ceil(
-    (new Date(consentExpiresAt).getTime() - Date.now()) / (24 * 60 * 60 * 1000)
-  );
   // CSV-only accounts have no bank connection: nothing expires, nothing syncs.
   const csvOnly = provider === "csv";
-  const expiringSoon = !csvOnly && expiresInDays <= 14;
+  const expiringSoon = !csvOnly && expiresInDays <= EXPIRY_WARNING_DAYS;
 
   function handleSync() {
     setSyncResult(null);

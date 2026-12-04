@@ -15,7 +15,7 @@ const ALLOWED_HOSTS = parseAllowedHosts(process.env.ALLOWED_HOSTS ?? "tally.home
 
 /** The Edge-safe half of the Auth.js config - no database access anywhere
  * in here, which is why this is its OWN file rather than a part of auth.ts.
- * middleware.ts builds its own lightweight Auth.js instance straight from
+ * proxy.ts builds its own lightweight Auth.js instance straight from
  * this; auth.ts (the full instance used everywhere else) spreads this and
  * adds the one callback that isn't edge-safe (`signIn`, which audits to the
  * database). This split is Auth.js's own documented fix for exactly this
@@ -132,10 +132,10 @@ export default function authConfig(req?: Request): NextAuthConfig {
         return realBaseUrl;
       },
       authorized({ request, auth }) {
-        // Belt-and-suspenders: middleware.ts's matcher is meant to keep this
+        // Belt-and-suspenders: proxy.ts's matcher is meant to keep this
         // callback from ever running on these paths in the first place, but
         // Turbopack's build has been observed to compile that matcher down to
-        // a catch-all (see middleware.ts) - without this check, a broken
+        // a catch-all (see proxy.ts) - without this check, a broken
         // matcher makes NextAuth's own csrf/callback endpoints unreachable
         // (this callback returning false redirects them to the sign-in page,
         // which can never get a session to redirect from), breaking login

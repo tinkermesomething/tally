@@ -39,7 +39,7 @@ export function Tour({ autoStart, desktop }: { autoStart: boolean; desktop: bool
   const { showHelpIcons } = useAppSettings();
   const [steps, setSteps] = useState<TourStep[] | null>(null);
   const [index, setIndex] = useState(0);
-  const [box, setBox] = useState<Box | null>(null);
+  const [measured, setBox] = useState<Box | null>(null);
   const [mobile, setMobile] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -72,20 +72,14 @@ export function Tour({ autoStart, desktop }: { autoStart: boolean; desktop: bool
 
   const step = steps?.[index];
   const anchor = step?.anchor;
+  const box = anchor ? measured : null; // a step with no anchor highlights nothing
 
   // Follow the anchor: scroll it into view, then track it through resize and scroll.
   useLayoutEffect(() => {
-    if (!anchor) {
-      setBox(null);
-      return;
-    }
+    if (!anchor) return;
     const el = findAnchor(anchor);
-    if (!el) {
-      setBox(null);
-      return;
-    }
-    el.scrollIntoView({ block: "center", inline: "center" });
-    const update = () => setBox(boxOf(el));
+    el?.scrollIntoView({ block: "center", inline: "center" });
+    const update = () => setBox(el ? boxOf(el) : null);
     update();
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, true);

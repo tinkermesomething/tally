@@ -5,14 +5,14 @@ import { isDesktopMode } from "@/lib/desktop/mode";
 import { SESSION_COOKIE, gateDecision } from "@/lib/desktop/gate";
 
 // A SEPARATE, lightweight Auth.js instance - not `export { auth as
-// middleware } from "@/auth"` (the full instance), specifically so this
-// Edge-runtime entry point can never reach auth.ts's database-touching
-// `signIn` callback, however it's imported. See auth.config.ts's top
+// proxy } from "@/auth"` (the full instance), specifically so this entry
+// point, which runs before every request, can never reach auth.ts's
+// database-touching `signIn` callback, however it's imported. See auth.config.ts's top
 // comment: this split is Auth.js's own documented fix
 // (authjs.dev/guides/edge-compatibility), and load-bearing here, not
 // cosmetic - confirmed by a real Turbopack build failure once auth.ts
 // started reaching lib/db/legacy-connection.ts (node:path/process.cwd()),
-// which middleware's bundle can never be allowed to need.
+// which this bundle can never be allowed to need.
 const { auth } = NextAuth(authConfig);
 
 // Desktop has no sign-in at all (authConfig lets everything through), so
@@ -29,7 +29,7 @@ async function desktopGate(req: NextRequest) {
   return decision === "allow" ? NextResponse.next() : new NextResponse("Forbidden", { status: 403 });
 }
 
-export const middleware = isDesktopMode() ? desktopGate : auth;
+export const proxy = isDesktopMode() ? desktopGate : auth;
 
 // The negative-lookahead exclusion pattern Next.js docs recommend here
 // compiles fine under webpack but Turbopack's build (`next build --turbopack`,

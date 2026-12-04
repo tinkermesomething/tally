@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { useDebouncedAnswer } from "@/lib/hooks";
 import { TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -19,38 +20,20 @@ const PREVIEW_DEBOUNCE_MS = 250;
  * newer one (typing fast fires several requests). Ticks default to on, except
  * possible duplicates, which start off. */
 export function useRulePreview(conditions: EditorCondition[], direction: "expense" | "income" | "ignore", editingRuleId?: number, tags?: RuleTags) {
-  const [preview, setPreview] = useState<RulePreview | null>(null);
-  const [previewError, setPreviewError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
   const [overrides, setOverrides] = useState<Map<number, boolean>>(new Map());
   const [retroOverrides, setRetroOverrides] = useState<Map<number, boolean>>(new Map());
-  const requestId = useRef(0);
 
   const parsed = parseConditionInputs(conditions);
-  const conditionsKey = JSON.stringify(parsed.ok ? parsed.conditions : null);
-  const tagsKey = JSON.stringify(tags ?? null);
-
-  useEffect(() => {
-    if (!parsed.ok) {
-      setPreview(null);
-      setPreviewError(parsed.error);
-      setLoading(false);
-      return;
-    }
-    setPreviewError(null);
-    setLoading(true);
-    const id = ++requestId.current;
-    const timer = setTimeout(async () => {
-      const res = await previewRule({ conditions: parsed.conditions, direction, editingRuleId, tags });
-      if (id !== requestId.current) return;
-      setLoading(false);
-      if (res.ok) setPreview(res.preview);
-      else setPreviewError(res.error);
-    }, PREVIEW_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-    // conditionsKey captures every change to the parsed conditions
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conditionsKey, direction, editingRuleId, tagsKey]);
+  const question = parsed.ok ? JSON.stringify([parsed.conditions, direction, editingRuleId, tags ?? null]) : null;
+  const { fresh, latest } = useDebouncedAnswer(
+    question,
+    () => previewRule({ conditions: parsed.ok ? parsed.conditions : [], direction, editingRuleId, tags }),
+    PREVIEW_DEBOUNCE_MS,
+  );
+  // The previous matches stay on screen, dimmed, while the new ones load.
+  const preview: RulePreview | null = latest?.ok ? latest.preview : null;
+  const previewError = !parsed.ok ? parsed.error : fresh && !fresh.ok ? fresh.error : null;
+  const loading = question !== null && !fresh;
 
   const rows = preview?.rows ?? [];
   const isTicked = (row: RulePreview["rows"][number]) =>

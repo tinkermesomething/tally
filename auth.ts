@@ -13,7 +13,7 @@ const adminGroup = process.env.OIDC_ADMIN_GROUP || undefined;
 
 // Dynamic, not a top-level import: even though the database-touching
 // `signIn` callback below now lives only in THIS file (never in
-// auth.config.ts, which is all middleware.ts can reach - see that file's
+// auth.config.ts, which is all proxy.ts can reach - see that file's
 // top comment), keeping this import dynamic costs nothing and is one more
 // layer against ever accidentally making this file importable from an Edge
 // entry point again. No connection to establish first - lib/audit.ts writes
@@ -24,7 +24,7 @@ async function audit(action: string, detail?: string) {
   await write(action, detail);
 }
 
-/** The full Auth.js instance - used everywhere except middleware.ts (which
+/** The full Auth.js instance - used everywhere except proxy.ts (which
  * builds its own lightweight instance straight from auth.config.ts, with
  * no database access at all). See auth.config.ts's top comment for why
  * this split exists. */

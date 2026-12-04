@@ -9,7 +9,7 @@ import { eq } from "drizzle-orm";
 import { resetDb } from "./helpers/db";
 import { migrationsFolderUpTo } from "./helpers/migrations";
 import { db } from "@/lib/db";
-import { bankAccounts, importedTransactions } from "@/lib/db/schema";
+import { importedTransactions } from "@/lib/db/schema";
 import { createCsvAccount, importCsvTransactions } from "@/lib/db/csv-import";
 import { setIngestStored } from "@/lib/db/settings";
 import { runIngest, ingestStatus, readIngestFile } from "@/lib/ingest-run";
@@ -30,7 +30,10 @@ beforeEach(async () => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "ingest-run-"));
 });
 afterEach(() => {
-  for (const k of KEYS) saved[k] === undefined ? delete process.env[k] : (process.env[k] = saved[k]);
+  for (const k of KEYS) {
+    if (saved[k] === undefined) delete process.env[k];
+    else process.env[k] = saved[k];
+  }
   fs.rmSync(root, { recursive: true, force: true });
 });
 
