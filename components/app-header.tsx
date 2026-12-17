@@ -1,4 +1,4 @@
-import { EXPIRY_WARNING_DAYS, daysUntil } from "@/lib/consent";
+import { banksNeedingAttention, type BankAttention } from "@/lib/consent";
 import Link from "next/link";
 import { LogOut } from "lucide-react";
 import { getTranslations } from "next-intl/server";
@@ -7,7 +7,7 @@ import { AccentPicker } from "@/components/accent-picker";
 import { UserMenu } from "@/components/user-menu";
 import { BillBell } from "@/components/bills/bill-bell";
 import { Button } from "@/components/ui/button";
-import { getPendingTransactions, getBankAccounts } from "@/lib/db/bank-sync";
+import { getPendingTransactions, getBankAccounts, CSV_PROVIDER } from "@/lib/db/bank-sync";
 import { getUpcomingBills, type BillWithStatus } from "@/lib/db/bills";
 import { getAppSettings } from "@/lib/db/settings";
 import { isHouseholdEnabled } from "@/lib/db/household";
@@ -16,8 +16,7 @@ import type { UserRow } from "@/lib/db/users";
 import { isDesktopMode } from "@/lib/desktop/mode";
 import { features } from "@/lib/features";
 
-// Same threshold as EXPIRY_WARNING_DAYS below - "due soon" for a bill gets
-// the same runway as "about to lapse" for a bank connection.
+// Same runway as EXPIRY_WARNING_DAYS (lib/consent.ts) gives a bank connection.
 const BILL_DUE_SOON_DAYS = 14;
 
 async function signOutAction() {
@@ -46,11 +45,6 @@ const NAV_ITEMS = [
 // has to say so, not just "Review".
 const DESKTOP_REVIEW_LABEL_KEY = "importReview";
 
-// Same threshold bank-account-settings-row.tsx uses for its own "Expires in
-// Nd" warning badge - a connection this close to lapsing (or already
-// lapsed) is the actionable case, not every account regardless of how much
-// runway it has left.
-
 export async function AppHeader() {
   // Rendered as its own component inside the root layout's JSX, not called
   // directly from layout's own function body - gets its own connection
@@ -69,7 +63,7 @@ export async function AppHeader() {
   // clearing cookies by hand. Nav/badges just show nothing in that case,
   // same as being signed out.
   let pendingCount = 0;
-  let expiringBankAccounts = 0;
+  let bankAttention: BankAttention[] = [];
   let upcomingBills: BillWithStatus[] = [];
   // Default to showing both - only hidden once a resolved user's own
   // settings say to, same "nothing hidden on a resolution failure" stance
@@ -101,10 +95,8 @@ export async function AppHeader() {
         // looking. Settings is where reconnecting actually happens, so the
         // badge lives there.
         const expiring = !features.bankSync
-          ? 0
-          : (await getBankAccounts()).filter(
-              (a) => daysUntil(a.consentExpiresAt) <= EXPIRY_WARNING_DAYS
-            ).length;
+          ? []
+          : banksNeedingAttention((await getBankAccounts()).filter((a) => a.provider !== CSV_PROVIDER));
         const bills = await getUpcomingBills(BILL_DUE_SOON_DAYS);
         const settings = await getAppSettings();
         const household = await isHouseholdEnabled();
@@ -112,7 +104,7 @@ export async function AppHeader() {
       });
       currentUser = result.user;
       pendingCount = result.pending;
-      expiringBankAccounts = result.expiring;
+      bankAttention = result.expiring;
       upcomingBills = result.bills;
       showDebtTab = result.settings.showDebtTab;
       showNetWorthTab = result.settings.showNetWorthTab;
@@ -172,7 +164,7 @@ export async function AppHeader() {
                   email={currentUser.email}
                   color={currentUser.avatarColor}
                   imageVersion={currentUser.avatarImageUpdatedAt ? currentUser.avatarImageUpdatedAt.getTime() : null}
-                  expiringBankAccounts={expiringBankAccounts}
+                  bankAttention={bankAttention}
                   onSignOut={features.multiUser ? signOutAction : undefined}
                 />
               ) : (

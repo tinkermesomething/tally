@@ -4,13 +4,13 @@ import { useRef, useState, useTransition } from "react";
 import { Archive, Pencil, RefreshCw, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { archiveLinkedBankAccount, renameBankAccount, syncBankAccountNow } from "@/app/settings/bank-sync-actions";
+import { archiveLinkedBankAccount, reconnectBankAccount, renameBankAccount, syncBankAccountNow } from "@/app/settings/bank-sync-actions";
 import { runAction } from "@/lib/action-result";
 import { formatPence } from "@/lib/money";
 import { formatDate } from "@/lib/date-format";
 import { useAppSettings } from "@/components/providers/app-settings-provider";
 import type { RecentTransaction } from "@/lib/db/bank-sync";
-import { EXPIRY_WARNING_DAYS } from "@/lib/consent";
+import { needsAttention } from "@/lib/consent";
 
 export function BankAccountSettingsRow({
   id,
@@ -50,7 +50,7 @@ export function BankAccountSettingsRow({
   }
   // CSV-only accounts have no bank connection: nothing expires, nothing syncs.
   const csvOnly = provider === "csv";
-  const expiringSoon = !csvOnly && expiresInDays <= EXPIRY_WARNING_DAYS;
+  const expiringSoon = !csvOnly && needsAttention(expiresInDays);
 
   function handleSync() {
     setSyncResult(null);
@@ -60,6 +60,19 @@ export function BankAccountSettingsRow({
         setSyncResult(staged === 0 ? "Up to date" : `${staged} new`);
       } catch (err) {
         setSyncResult(err instanceof Error ? err.message : "Sync failed");
+      }
+    });
+  }
+
+  // Sends the user to their bank to renew access; the callback updates this same account.
+  function handleReconnect() {
+    setSyncResult(null);
+    startTransition(async () => {
+      try {
+        const { link } = await reconnectBankAccount(id);
+        window.location.href = link;
+      } catch (err) {
+        setSyncResult(err instanceof Error ? err.message : "Could not start reconnecting");
       }
     });
   }
@@ -130,8 +143,13 @@ export function BankAccountSettingsRow({
             )}
           >
             <TriangleAlert className="size-3" />
-            {expiresInDays < 0 ? "Access expired - reconnect" : `Expires in ${expiresInDays}d`}
+            {expiresInDays < 0 ? "Access expired" : `Expires in ${expiresInDays}d`}
           </span>
+        )}
+        {expiringSoon && (
+          <Button size="xs" variant="outline" disabled={pending} onClick={handleReconnect}>
+            Reconnect
+          </Button>
         )}
         {!csvOnly && (
           <Button

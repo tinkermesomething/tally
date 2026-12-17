@@ -13,6 +13,12 @@
   "userMenu": {
     "settings": "Settings",
     "help": "Help",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "account": "Account menu",
+    "bankAttentionTitle": "{count, plural, one {# bank connection needs attention} other {# bank connections need attention}}",
+    "bankAttentionHeading": "Bank sync needs attention",
+    "bankExpired": "Access expired. Reconnect",
+    "bankEndsToday": "Access ends today",
+    "bankEndsIn": "{days, plural, one {Access ends in # day} other {Access ends in # days}}"
   }
 }
