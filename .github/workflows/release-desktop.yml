@@ -64,6 +64,8 @@ jobs:
             # Oldest LTS runner: AppImages built here run on more distros.
             runner: ubuntu-22.04
     runs-on: ${{ matrix.runner }}
+    # The slowest build takes about 25 minutes; a hung one should not sit for six hours.
+    timeout-minutes: 60
     # Only this job uploads to the release.
     permissions:
       contents: write
@@ -118,7 +120,40 @@ jobs:
         run: |
           node -e 'require("fs").writeFileSync("src-tauri/tauri.release.conf.json", JSON.stringify({ version: process.env.APP_VERSION, bundle: { createUpdaterArtifacts: true } }))'
 
+      # macOS dmg creation fails now and then on GitHub's runners ("hdiutil: create
+      # failed - Resource busy", "detach: timeout for DiskArbitration expired").
+      # It is the runner, not the code: v5.2.0 and v5.4.0 went green on a plain
+      # rerun. So macOS gets one more go, after the stuck disk images are cleared. Other platforms fail straight away, as before.
       - name: Build and publish installers
+        id: build
+        continue-on-error: ${{ runner.os == 'macOS' }}
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          NEXT_PUBLIC_APP_VERSION: ${{ env.RELEASE_TAG }}
+          # NEXT_SERVER_ACTIONS_ENCRYPTION_KEY is deliberately NOT set: Next writes
+          # it into the build output, and installers are public downloads. The
+          # desktop server and its pages ship together, so a per-build key is fine.
+        with:
+          tauriScript: npm run tauri
+          # Only a real published release gets uploads (and latest.json);
+          # empty on workflow_dispatch, which makes this a build-only run.
+          releaseId: ${{ github.event.release.id }}
+          # --verbose: linuxdeploy's own output is hidden otherwise, and "failed to
+          # run linuxdeploy" alone doesn't say why.
+          args: --config src-tauri/tauri.release.conf.json --verbose
+
+      - name: Clear stuck disk images before the macOS retry
+        if: runner.os == 'macOS' && steps.build.outcome == 'failure'
+        run: |
+          hdiutil info || true
+          sudo pkill -f diskimages-helper || true
+          sleep 20
+
+      - name: Build and publish installers (macOS retry)
+        if: runner.os == 'macOS' && steps.build.outcome == 'failure'
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
