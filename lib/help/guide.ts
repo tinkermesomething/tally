@@ -90,6 +90,7 @@ export const GUIDE: Section[] = [
           "Moving a payment into or out of your pay source changes your pay date, so other expenses can move to another budget month. The preview says how many.",
           "An entry you typed by hand can also be swapped between money out and money in. For bank and file entries, the bank decides which it is.",
           "If a rule would still file the next one the old way, Tally offers to point it at the new place. If no rule covers a single bank entry, it offers to make one.",
+          "You can also make a rule without changing anything. On a bank or file entry in the Logged tab, click the bolt. Tally says if a rule already covers that payee, offers to point a rule that files it elsewhere, or opens the rule window for you. A pencilled-in match in To review has a Rule button too.",
         ],
       },
     ],

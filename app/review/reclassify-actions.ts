@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/session";
 import { toDataResult } from "@/lib/action-result";
 import { reconcileHouseholdDataForUser } from "@/lib/db/household";
-import { pointRuleAt, previewReclassify, reclassifyEntries, type EntryRef, type ReclassifyTarget } from "@/lib/db/reclassify";
+import { adviseRuleForEntry, pointRuleAt, previewReclassify, reclassifyEntries, type EntryRef, type ReclassifyTarget } from "@/lib/db/reclassify";
 
 const id = (n: unknown): number => {
   if (!Number.isInteger(n)) throw new Error("That request isn't valid.");
@@ -30,6 +30,11 @@ function checked(entries: EntryRef[], target: ReclassifyTarget): [EntryRef[], Re
 /** What moving these entries would do. Changes nothing. */
 export async function previewMove(entries: EntryRef[], target: ReclassifyTarget) {
   return requireSession(() => toDataResult(() => previewReclassify(...checked(entries, target))));
+}
+
+/** Whether a rule could file this logged entry's payee, and what it would start from. Changes nothing. */
+export async function adviseRule(entry: EntryRef) {
+  return requireSession(() => toDataResult(() => adviseRuleForEntry({ kind: entry?.kind === "income" ? "income" : "expense", id: id(entry?.id) })));
 }
 
 export async function moveEntries(entries: EntryRef[], target: ReclassifyTarget) {

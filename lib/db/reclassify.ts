@@ -317,6 +317,46 @@ function winningRule(row: typeof importedTransactions.$inferSelect, rules: Categ
 const pointsAt = (rule: CategoryRule, d: Destination) =>
   d.kind === "expense" ? rule.targetType === "expense" && rule.categoryId === d.category.id : rule.targetType === "income" && rule.incomeSourceId === d.source.id;
 
+const accountNames = async () => new Map(accountLabels(await db.select().from(bankAccounts)).map((a) => [String(a.id), a.name]));
+
+/** A saved rule in words: its conditions and where it files. */
+async function describeRule(rule: CategoryRule, names: Map<string, string>): Promise<RuleConflict> {
+  const target =
+    rule.targetType === "ignore"
+      ? "Ignore"
+      : rule.targetType === "expense"
+        ? (await db.query.categories.findFirst({ where: eq(categories.id, rule.categoryId!) }))?.name
+        : (await db.query.incomeSources.findFirst({ where: eq(incomeSources.id, rule.incomeSourceId!) }))?.name;
+  return { ruleId: rule.id, conditions: describeConditions(ruleConditionsOf(rule), (id) => names.get(id) ?? "an unlinked account"), currentTarget: target ?? "a removed target" };
+}
+
+/** What a rule can do for one logged entry (the Logged tab's "Rule" action). */
+export type EntryRuleAdvice =
+  /** Typed by hand or pencilled in: there is no bank payee to build a rule from. */
+  | { status: "unavailable" }
+  /** No rule claims this payee: a new one can start from it. */
+  | { status: "none"; seed: { payeeRaw: string; payeeClean: string | null; isIncome: boolean } }
+  /** A rule already files this payee where the entry is. */
+  | { status: "covered"; rule: RuleConflict }
+  /** A rule files this payee somewhere else, so the next import would go there. */
+  | { status: "conflict"; rule: RuleConflict };
+
+export async function adviseRuleForEntry(ref: EntryRef): Promise<EntryRuleAdvice> {
+  const entry =
+    ref.kind === "expense"
+      ? await db.query.expenseEntries.findFirst({ where: eq(expenseEntries.id, ref.id) })
+      : await db.query.incomeTransactions.findFirst({ where: eq(incomeTransactions.id, ref.id) });
+  if (!entry) throw new Error("This entry no longer exists.");
+  if (entry.importedTransactionId === null || entry.provisional) return { status: "unavailable" };
+  const row = await db.query.importedTransactions.findFirst({ where: eq(importedTransactions.id, entry.importedTransactionId) });
+  if (!row) return { status: "unavailable" };
+
+  const rule = winningRule(row, await getCategoryRules());
+  if (!rule) return { status: "none", seed: { payeeRaw: row.payeeRaw, payeeClean: row.payeeClean, isIncome: ref.kind === "income" } };
+  const here = ref.kind === "expense" ? rule.targetType === "expense" && rule.categoryId === (entry as Expense).categoryId : rule.targetType === "income" && rule.incomeSourceId === (entry as Income).incomeSourceId;
+  return { status: here ? "covered" : "conflict", rule: await describeRule(rule, await accountNames()) };
+}
+
 async function ruleAdvice(moving: Loaded[], d: Destination): Promise<Pick<ReclassifyResult, "ruleConflicts" | "ruleSeed">> {
   // Only a bank or file entry that kept its direction has a payee a rule could file.
   const importedIds = moving.filter((e) => e.kind === d.kind).flatMap((e) => e.row.importedTransactionId ?? []);
@@ -331,16 +371,8 @@ async function ruleAdvice(moving: Loaded[], d: Destination): Promise<Pick<Reclas
 
   const ruleConflicts: RuleConflict[] = [];
   if (wrong.size > 0) {
-    const names = new Map(accountLabels(await db.select().from(bankAccounts)).map((a) => [String(a.id), a.name]));
-    for (const rule of wrong.values()) {
-      const currentTarget =
-        rule.targetType === "ignore"
-          ? "Ignore"
-          : rule.targetType === "expense"
-            ? (await db.query.categories.findFirst({ where: eq(categories.id, rule.categoryId!) }))?.name
-            : (await db.query.incomeSources.findFirst({ where: eq(incomeSources.id, rule.incomeSourceId!) }))?.name;
-      ruleConflicts.push({ ruleId: rule.id, conditions: describeConditions(ruleConditionsOf(rule), (id) => names.get(id) ?? "an unlinked account"), currentTarget: currentTarget ?? "a removed target" });
-    }
+    const names = await accountNames();
+    for (const rule of wrong.values()) ruleConflicts.push(await describeRule(rule, names));
   }
 
   const only = moving.length === 1 && rows.length === 1 && !winningRule(rows[0], rules) ? rows[0] : null;

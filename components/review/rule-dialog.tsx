@@ -38,6 +38,8 @@ export type RuleContext = {
   /** The row's own person tag, carried over (an existing person only). */
   initialTagDebt: boolean;
   initialPersonId: string;
+  /** The entry's savings bucket, carried over (an existing bucket only). */
+  initialBucketId?: string;
 };
 
 type Lists = {
@@ -110,11 +112,12 @@ function RuleDialogBody({
   const [categoryId, setCategoryId] = useState(context.initialCategoryId);
   const [incomeSourceId, setIncomeSourceId] = useState(context.initialIncomeSourceId);
   const [tagDebt, setTagDebt] = useState(context.initialTagDebt);
-  const [toSavings, setToSavings] = useState(false);
+  const [toSavings, setToSavings] = useState(!isIncome && !!context.initialBucketId);
   const { bucketId, setBucketId, newBucketName, setNewBucketName, resolveBucketId } = useBucketSelection();
   const { personId, setPersonId, newPersonName, setNewPersonName, resolvePersonId } = usePersonSelection();
   useEffect(() => {
     if (context.initialTagDebt && context.initialPersonId) setPersonId(context.initialPersonId);
+    if (!isIncome && context.initialBucketId) setBucketId(context.initialBucketId);
     // once, on open - the body remounts for every open
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

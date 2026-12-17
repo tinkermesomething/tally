@@ -41,7 +41,10 @@ export type ReviewRow = {
   importedDuplicate?: { payee: string; bookingDate: string; status: string } | null;
   duplicateOf: {
     id: number;
+    categoryId: number;
     categoryName: string;
+    debtPersonId: number | null;
+    savingsBucketId: number | null;
     amountPence: number;
     entryDate: string;
     note: string | null;
@@ -50,7 +53,9 @@ export type ReviewRow = {
   /** Money-in's exact mirror of duplicateOf, against income_transactions. */
   incomeDuplicateOf: {
     id: number;
+    incomeSourceId: number;
     sourceName: string;
+    debtPersonId: number | null;
     amountPence: number;
     entryDate: string;
     note: string | null;
@@ -227,7 +232,25 @@ export function ReviewTransactionRow({
   // generic "might be a coincidental dupe" warning - different mental
   // model, different controls (Confirm/Discard instead of pick-a-category).
   const provisionalMatch = transaction.duplicateOf?.provisional ? transaction.duplicateOf : null;
+  // The Rule window starts from the pencilled-in guess: that is what you just confirmed or are about to.
+  const pencilledRuleContext: Omit<RuleContext, "openId"> = {
+    transaction: { payeeRaw: transaction.payeeRaw, payeeClean: transaction.payeeClean },
+    isIncome: false,
+    initialCategoryId: provisionalMatch ? String(provisionalMatch.categoryId) : "",
+    initialIncomeSourceId: "",
+    initialTagDebt: provisionalMatch?.debtPersonId != null,
+    initialPersonId: provisionalMatch?.debtPersonId != null ? String(provisionalMatch.debtPersonId) : "",
+    initialBucketId: provisionalMatch?.savingsBucketId != null ? String(provisionalMatch.savingsBucketId) : undefined,
+  };
   const provisionalIncomeMatch = transaction.incomeDuplicateOf?.provisional ? transaction.incomeDuplicateOf : null;
+  const pencilledIncomeRuleContext: Omit<RuleContext, "openId"> = {
+    transaction: { payeeRaw: transaction.payeeRaw, payeeClean: transaction.payeeClean },
+    isIncome: true,
+    initialCategoryId: "",
+    initialIncomeSourceId: provisionalIncomeMatch ? String(provisionalIncomeMatch.incomeSourceId) : "",
+    initialTagDebt: provisionalIncomeMatch?.debtPersonId != null,
+    initialPersonId: provisionalIncomeMatch?.debtPersonId != null ? String(provisionalIncomeMatch.debtPersonId) : "",
+  };
 
   const duplicateTitle = provisionalMatch
     ? `Pencilled in as ${provisionalMatch.categoryName}, ${formatPence(
@@ -276,6 +299,10 @@ export function ReviewTransactionRow({
             </Button>
             <Button size="icon-xs" variant="outline" className="border-status-critical/50 hover:bg-status-critical/10" onClick={handleDiscardMatch} disabled={pending} title="Discard - wasn't a match">
               <X className="size-3.5 text-status-critical" />
+            </Button>
+            <Button size="xs" variant="outline" title={`Create a rule that files this payee under ${provisionalMatch.categoryName}`} onClick={() => onOpenRule(pencilledRuleContext)}>
+              <Zap className="size-3 text-chart-4" />
+              Rule
             </Button>
           </div>
         </TableCell>
@@ -330,6 +357,10 @@ export function ReviewTransactionRow({
             </Button>
             <Button size="icon-xs" variant="outline" className="border-status-critical/50 hover:bg-status-critical/10" onClick={handleDiscardIncomeMatch} disabled={pending} title="Discard - wasn't a match">
               <X className="size-3.5 text-status-critical" />
+            </Button>
+            <Button size="xs" variant="outline" title={`Create a rule that files this payee under ${provisionalIncomeMatch.sourceName}`} onClick={() => onOpenRule(pencilledIncomeRuleContext)}>
+              <Zap className="size-3 text-chart-4" />
+              Rule
             </Button>
           </div>
         </TableCell>

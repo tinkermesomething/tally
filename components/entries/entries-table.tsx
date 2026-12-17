@@ -2,7 +2,7 @@
 
 import { parsePounds } from "@/lib/money-input";
 import { useMemo, useRef, useState, useTransition } from "react";
-import { ChevronDown, Trash2 } from "lucide-react";
+import { ChevronDown, Trash2, Zap } from "lucide-react";
 import { editExpenseEntry, removeExpenseEntry, editIncomeTransaction, removeIncomeTransaction } from "@/app/grid/actions";
 import { formatPence } from "@/lib/money";
 import { formatDate } from "@/lib/date-format";
@@ -13,6 +13,7 @@ import { FIELD_COLOR } from "@/lib/field-colors";
 import { EntryTagsControl } from "@/components/entries/entry-tags-control";
 import { SplitExpenseDialog } from "@/components/entries/split-expense-dialog";
 import { ReclassifyDialog, type ReclassifyLists } from "@/components/entries/reclassify-dialog";
+import { EntryRuleDialog } from "@/components/entries/entry-rule-dialog";
 import { RuleDialog, type RuleContext } from "@/components/review/rule-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -44,6 +45,7 @@ export function EntriesTable({
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [moving, setMoving] = useState<EntryRow[] | null>(null);
+  const [ruleFor, setRuleFor] = useState<EntryRow | null>(null);
   const [ruleContext, setRuleContext] = useState<RuleContext | null>(null);
   const ruleCount = useRef(0);
 
@@ -143,6 +145,28 @@ export function EntriesTable({
               initialIncomeSourceId: seed.isIncome ? String(seed.targetId) : "",
               initialTagDebt: seed.debtPersonId !== null,
               initialPersonId: seed.debtPersonId === null ? "" : String(seed.debtPersonId),
+            });
+          }}
+        />
+      )}
+      {ruleFor && (
+        <EntryRuleDialog
+          // a fresh look for every entry
+          key={keyOf(ruleFor)}
+          entry={ruleFor}
+          onClose={() => setRuleFor(null)}
+          onMakeRule={(seed) => {
+            const entry = ruleFor;
+            setRuleFor(null);
+            setRuleContext({
+              openId: ++ruleCount.current,
+              transaction: seed,
+              isIncome: seed.isIncome,
+              initialCategoryId: seed.isIncome ? "" : String(entry.targetId),
+              initialIncomeSourceId: seed.isIncome ? String(entry.targetId) : "",
+              initialTagDebt: entry.debtPersonId !== null,
+              initialPersonId: entry.debtPersonId === null ? "" : String(entry.debtPersonId),
+              initialBucketId: entry.savingsBucketId === null ? undefined : String(entry.savingsBucketId),
             });
           }}
         />
@@ -293,6 +317,17 @@ export function EntriesTable({
               </td>
               <td className="px-2 py-2 text-right">
                 <div className="flex items-center justify-end gap-0.5">
+                  {entry.fromBank && !entry.provisional && (
+                    <button
+                      type="button"
+                      onClick={() => setRuleFor(entry)}
+                      className="rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
+                      title="Make a rule from this payee"
+                      aria-label={`Rule for ${entry.label} on ${entry.entryDate}`}
+                    >
+                      <Zap className="size-3.5 text-chart-4" />
+                    </button>
+                  )}
                   {entry.kind === "expense" && !entry.provisional && (
                     <SplitExpenseDialog entry={entry} categories={categories} onSplit={(created) => handleSplit(entry, created)} />
                   )}

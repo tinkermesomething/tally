@@ -840,7 +840,10 @@ export async function getPendingTransactions(filters?: {
  * stale one is correct, not an error. */
 export async function getPossibleDuplicateDetails(expenseEntryId: number): Promise<{
   id: number;
+  categoryId: number;
   categoryName: string;
+  debtPersonId: number | null;
+  savingsBucketId: number | null;
   amountPence: number;
   entryDate: string;
   note: string | null;
@@ -849,7 +852,10 @@ export async function getPossibleDuplicateDetails(expenseEntryId: number): Promi
   const row = await db
     .select({
       id: expenseEntries.id,
+      categoryId: expenseEntries.categoryId,
       categoryName: categories.name,
+      debtPersonId: expenseEntries.debtPersonId,
+      savingsBucketId: sql<number | null>`(select s.bucket_id from savings_entries s where s.expense_entry_id = ${expenseEntries.id} order by s.id limit 1)`,
       amountPence: expenseEntries.amountPence,
       entryDate: expenseEntries.entryDate,
       note: expenseEntries.note,
@@ -885,7 +891,9 @@ export async function confirmPencilledMatch(importedTransactionId: number, expen
 /** Money-in's exact mirror of getPossibleDuplicateDetails. */
 export async function getPossibleIncomeDuplicateDetails(incomeTransactionId: number): Promise<{
   id: number;
+  incomeSourceId: number;
   sourceName: string;
+  debtPersonId: number | null;
   amountPence: number;
   entryDate: string;
   note: string | null;
@@ -894,7 +902,9 @@ export async function getPossibleIncomeDuplicateDetails(incomeTransactionId: num
   const row = await db
     .select({
       id: incomeTransactions.id,
+      incomeSourceId: incomeTransactions.incomeSourceId,
       sourceName: incomeSources.name,
+      debtPersonId: incomeTransactions.debtPersonId,
       amountPence: incomeTransactions.amountPence,
       entryDate: incomeTransactions.entryDate,
       note: incomeTransactions.note,
