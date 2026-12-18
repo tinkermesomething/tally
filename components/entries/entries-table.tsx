@@ -154,6 +154,11 @@ export function EntriesTable({
           // a fresh look for every entry
           key={keyOf(ruleFor)}
           entry={ruleFor}
+          categories={categories}
+          incomeSources={incomeSources}
+          people={people}
+          buckets={buckets}
+          accounts={accounts}
           onClose={() => setRuleFor(null)}
           onMakeRule={(seed) => {
             const entry = ruleFor;

@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { bankAccounts, expenseEntries, importedTransactions, incomeTransactions, savingsBuckets } from "@/lib/db/schema";
 import { addCategory, addIncomeSource, logExpense, pencilInExpense } from "@/lib/db/queries";
 import { addPerson } from "@/lib/db/debt";
-import { addCategoryRule, categorizeTransaction, categorizeTransactionAsIncome, getPossibleDuplicateDetails, getPossibleIncomeDuplicateDetails } from "@/lib/db/bank-sync";
+import { addCategoryRule, updateCategoryRule, categorizeTransaction, categorizeTransactionAsIncome, getPossibleDuplicateDetails, getPossibleIncomeDuplicateDetails } from "@/lib/db/bank-sync";
 import { adviseRuleForEntry, pointRuleAt } from "@/lib/db/reclassify";
 
 withTestDb();
@@ -41,7 +41,7 @@ describe("rule advice for a logged entry", () => {
     const food = await cat("Food");
     const rule = await addCategoryRule({ conditions: payee("tesco"), targetType: "expense", categoryId: food.id });
     const entry = await bankExpense(food.id);
-    expect(await adviseRuleForEntry({ kind: "expense", id: entry.id })).toEqual({ status: "covered", rule: { ruleId: rule.id, conditions: 'payee contains "tesco"', currentTarget: "Food" } });
+    expect(await adviseRuleForEntry({ kind: "expense", id: entry.id })).toMatchObject({ status: "covered", rule: { ruleId: rule.id, conditions: 'payee contains "tesco"', currentTarget: "Food" } });
   });
 
   it("flags a rule that files it elsewhere, and is covered once pointed here", async () => {
@@ -120,5 +120,60 @@ describe("what a pencilled-in match hands the Rule window", () => {
     const salary = await addIncomeSource("Salary");
     const entry = await bankIncome(salary.id);
     expect(await getPossibleIncomeDuplicateDetails(entry.id)).toMatchObject({ incomeSourceId: salary.id, sourceName: "Salary", debtPersonId: null });
+  });
+});
+
+describe("the editable form of the rule in the advice", () => {
+  it("carries the fields the edit form starts from, amounts in pounds", async () => {
+    const food = await cat("Food");
+    const acc = await account("Joint");
+    const rule = await addCategoryRule({
+      conditions: [
+        { field: "payee", operator: "contains", value: "tesco" },
+        { field: "amount", operator: "lt", value: "2000" },
+        { field: "account", operator: "is", value: String(acc.id) },
+      ],
+      targetType: "expense",
+      categoryId: food.id,
+    });
+    const entry = await bankExpense(food.id, "TESCO STORES", acc.id);
+    const advice = await adviseRuleForEntry({ kind: "expense", id: entry.id });
+    expect(advice).toMatchObject({
+      status: "covered",
+      rule: {
+        editable: {
+          id: rule.id,
+          conditions: [
+            { field: "payee", operator: "contains", value: "tesco" },
+            { field: "amount", operator: "lt", value: "20.00" },
+            { field: "account", operator: "is", value: String(acc.id) },
+          ],
+          targetType: "expense",
+          categoryId: food.id,
+          incomeSourceId: null,
+          debtPersonId: null,
+          savingsBucketId: null,
+        },
+      },
+    });
+  });
+
+  it("follows an edit: a rule changed to miss the payee gives no advice, one changed to hit gives conflict", async () => {
+    const food = await cat("Food");
+    const home = await cat("Home");
+    const rule = await addCategoryRule({ conditions: payee("tesco"), targetType: "expense", categoryId: food.id });
+    const entry = await bankExpense(food.id);
+    expect(await adviseRuleForEntry({ kind: "expense", id: entry.id })).toMatchObject({ status: "covered" });
+    await updateCategoryRule(rule.id, { conditions: payee("tesco"), targetType: "expense", categoryId: home.id });
+    expect(await adviseRuleForEntry({ kind: "expense", id: entry.id })).toMatchObject({ status: "conflict", rule: { currentTarget: "Home", editable: { categoryId: home.id } } });
+    await updateCategoryRule(rule.id, { conditions: payee("asda"), targetType: "expense", categoryId: home.id });
+    expect(await adviseRuleForEntry({ kind: "expense", id: entry.id })).toMatchObject({ status: "none" });
+  });
+
+  it("carries an income rule's source", async () => {
+    const salary = await addIncomeSource("Salary");
+    await addCategoryRule({ conditions: payee("acme"), targetType: "income", incomeSourceId: salary.id });
+    const entry = await bankIncome(salary.id);
+    expect(await adviseRuleForEntry({ kind: "income", id: entry.id })).toMatchObject({ status: "covered", rule: { editable: { targetType: "income", incomeSourceId: salary.id, categoryId: null } } });
   });
 });

@@ -337,9 +337,41 @@ export type EntryRuleAdvice =
   /** No rule claims this payee: a new one can start from it. */
   | { status: "none"; seed: { payeeRaw: string; payeeClean: string | null; isIncome: boolean } }
   /** A rule already files this payee where the entry is. */
-  | { status: "covered"; rule: RuleConflict }
+  | { status: "covered"; rule: EntryRuleView }
   /** A rule files this payee somewhere else, so the next import would go there. */
-  | { status: "conflict"; rule: RuleConflict };
+  | { status: "conflict"; rule: EntryRuleView };
+
+/** The rule in words, plus its fields as the edit form starts (amounts in pounds). */
+export type EntryRuleView = RuleConflict & {
+  editable: {
+    id: number;
+    conditions: { field: "payee" | "amount" | "account"; operator: "contains" | "is" | "gt" | "lt"; value: string }[];
+    targetType: "expense" | "income" | "ignore";
+    categoryId: number | null;
+    incomeSourceId: number | null;
+    debtPersonId: number | null;
+    savingsBucketId: number | null;
+  };
+};
+
+async function viewRule(rule: CategoryRule): Promise<EntryRuleView> {
+  return {
+    ...(await describeRule(rule, await accountNames())),
+    editable: {
+      id: rule.id,
+      conditions: ruleConditionsOf(rule).map((c) => ({
+        field: c.field,
+        operator: c.operator,
+        value: c.field === "amount" ? (parseInt(c.value, 10) / 100).toFixed(2) : c.value,
+      })),
+      targetType: rule.targetType,
+      categoryId: rule.categoryId,
+      incomeSourceId: rule.incomeSourceId,
+      debtPersonId: rule.debtPersonId,
+      savingsBucketId: rule.savingsBucketId,
+    },
+  };
+}
 
 export async function adviseRuleForEntry(ref: EntryRef): Promise<EntryRuleAdvice> {
   const entry =
@@ -354,7 +386,7 @@ export async function adviseRuleForEntry(ref: EntryRef): Promise<EntryRuleAdvice
   const rule = winningRule(row, await getCategoryRules());
   if (!rule) return { status: "none", seed: { payeeRaw: row.payeeRaw, payeeClean: row.payeeClean, isIncome: ref.kind === "income" } };
   const here = ref.kind === "expense" ? rule.targetType === "expense" && rule.categoryId === (entry as Expense).categoryId : rule.targetType === "income" && rule.incomeSourceId === (entry as Income).incomeSourceId;
-  return { status: here ? "covered" : "conflict", rule: await describeRule(rule, await accountNames()) };
+  return { status: here ? "covered" : "conflict", rule: await viewRule(rule) };
 }
 
 async function ruleAdvice(moving: Loaded[], d: Destination): Promise<Pick<ReclassifyResult, "ruleConflicts" | "ruleSeed">> {

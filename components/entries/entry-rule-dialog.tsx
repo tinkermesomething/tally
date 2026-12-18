@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { adviseRule, moveRule } from "@/app/review/reclassify-actions";
+import { AddCategoryRuleDialog } from "@/components/settings/add-category-rule-dialog";
 import type { EntryRow } from "@/lib/db/queries";
 import type { EntryRuleAdvice } from "@/lib/db/reclassify";
 
@@ -15,7 +16,18 @@ export function EntryRuleDialog({
   entry,
   onClose,
   onMakeRule,
+  categories,
+  incomeSources,
+  people,
+  buckets,
+  accounts,
 }: {
+  /** The lists the rule editor picks from. */
+  categories: { id: number; name: string }[];
+  incomeSources: { id: number; name: string }[];
+  people: { id: number; name: string }[];
+  buckets: { id: number; name: string }[];
+  accounts: { id: number; name: string }[];
   entry: EntryRow;
   onClose: () => void;
   onMakeRule: (seed: Extract<EntryRuleAdvice, { status: "none" }>["seed"]) => void;
@@ -25,6 +37,16 @@ export function EntryRuleDialog({
   const [fixed, setFixed] = useState(false);
   const [pending, startTransition] = useTransition();
   const targetName = entry.label;
+
+  // After an edit the rule may point elsewhere (or no longer match), so look again.
+  function lookAgain() {
+    adviseRule({ kind: entry.kind, id: entry.id }).then((res) => {
+      if (!res.ok) return setError(res.error);
+      setError(null);
+      setFixed(false);
+      setAdvice(res.data);
+    });
+  }
 
   // One look per open (the parent mounts this fresh for each entry).
   useEffect(() => {
@@ -69,7 +91,9 @@ export function EntryRuleDialog({
                 ? "Checking your rules…"
                 : advice.status === "unavailable"
                   ? "This entry was typed by hand or pencilled in, so there is no bank payee to build a rule from."
-                  : advice.status === "covered"
+                  : advice.status === "none"
+                    ? "No rule files this payee now."
+                    : advice.status === "covered"
                     ? "A rule already files this payee here."
                     : fixed
                       ? `That rule now points to ${targetName}.`
@@ -77,9 +101,20 @@ export function EntryRuleDialog({
           </DialogDescription>
         </DialogHeader>
         {advice && (advice.status === "covered" || advice.status === "conflict") && (
-          <p className="rounded-lg border border-border p-2 text-sm" data-testid="entry-rule-existing">
-            If {advice.rule.conditions} → {fixed ? targetName : advice.rule.currentTarget}
-          </p>
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-border p-2 text-sm">
+            <p data-testid="entry-rule-existing">
+              If {advice.rule.conditions} → {fixed ? targetName : advice.rule.currentTarget}
+            </p>
+            <AddCategoryRuleDialog
+              rule={advice.rule.editable}
+              categories={categories}
+              incomeSources={incomeSources}
+              people={people}
+              buckets={buckets}
+              accounts={accounts}
+              onSaved={lookAgain}
+            />
+          </div>
         )}
         {error && (
           <p role="alert" className="text-sm text-status-critical">

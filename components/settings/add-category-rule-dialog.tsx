@@ -50,7 +50,10 @@ export function AddCategoryRuleDialog({
   accounts = [],
   buckets = [],
   rule,
+  onSaved,
 }: {
+  /** Called once a save went through (the caller shows fresh data). */
+  onSaved?: () => void;
   /** Savings buckets an expense rule can also pay into. */
   buckets?: { id: number; name: string }[];
   rule?: EditableRule;
@@ -168,6 +171,7 @@ export function AddCategoryRuleDialog({
           setError(res.error);
           return;
         }
+        onSaved?.();
         // Say what happened to waiting transactions before closing, so an
         // applied (or skipped) row is never a surprise.
         if (apply && (res.result.categorized > 0 || res.result.tagged > 0 || res.result.skipped.length > 0)) {
