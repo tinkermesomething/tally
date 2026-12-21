@@ -1,6 +1,7 @@
-import { eq, gte, isNull, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db, inTransaction } from "./index";
 import { incomeSources } from "./schema";
+import { shownInYear } from "./category-tree";
 
 const MAX_NAME = 80;
 
@@ -21,9 +22,8 @@ export async function renameIncomeSource(id: number, name: string) {
 export function reorderIncomeSourceTo(id: number, toIndex: number, year: number): Promise<boolean> {
   return inTransaction(async () => {
     if (!Number.isInteger(toIndex)) throw new Error("Pick a position.");
-    const startOfNextYear = new Date(year + 1, 0, 1);
     const shown = await db.query.incomeSources.findMany({
-      where: or(isNull(incomeSources.archivedAt), gte(incomeSources.archivedAt, startOfNextYear)),
+      where: shownInYear(incomeSources.archivedAt, year),
       orderBy: (s, { asc }) => [asc(s.sortOrder), asc(s.id)], // same order the grid uses (id breaks ties)
     });
     const me = shown.find((s) => s.id === id);

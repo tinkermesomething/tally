@@ -1,7 +1,7 @@
-import { and, eq, gte, isNull, or } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "./index";
 import { getAppSettings } from "./settings";
-import { effectiveParentOf, groupChildrenByParent, resolveEffectiveParents } from "./category-tree";
+import { effectiveParentOf, groupChildrenByParent, resolveEffectiveParents, shownInYear } from "./category-tree";
 import {
   categories,
   categoryEntries,
@@ -246,14 +246,13 @@ async function getYearEndLeftToSpend(year: number): Promise<number> {
 }
 
 export async function getGridData(year: number): Promise<GridData> {
-  // A category archived sometime in year X disappears starting year X (this
-  // is when you noticed it stopped applying) but stays visible/counted for
-  // every year before that - archiving something today must never change
-  // what a past year's SUBTOTAL/AVAILABLE said. So `year` is visible when
-  // archivedAt is null, or falls in a *later* calendar year than `year`.
-  const startOfNextYear = new Date(year + 1, 0, 1);
+  // A category archived sometime in year X is hidden from year X+1 on, but
+  // stays visible/counted for X and every year before - archiving something
+  // today must never change what this year's or a past year's
+  // SUBTOTAL/AVAILABLE/carry-over said. So `year` shows it when archivedAt
+  // is null, or falls in `year` or later (see shownInYear).
   const cats = await db.query.categories.findMany({
-    where: or(isNull(categories.archivedAt), gte(categories.archivedAt, startOfNextYear)),
+    where: shownInYear(categories.archivedAt, year),
     orderBy: (c, { asc }) => [asc(c.sortOrder)],
   });
 
@@ -285,7 +284,7 @@ export async function getGridData(year: number): Promise<GridData> {
 
   // Same year-relative visibility as categories - see the comment on cats above.
   const sources = await db.query.incomeSources.findMany({
-    where: or(isNull(incomeSources.archivedAt), gte(incomeSources.archivedAt, startOfNextYear)),
+    where: shownInYear(incomeSources.archivedAt, year),
     orderBy: (s, { asc }) => [asc(s.sortOrder)],
   });
 

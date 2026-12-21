@@ -1,6 +1,18 @@
 import { eq, gte, isNull, or } from "drizzle-orm";
 import { db, inTransaction } from "./index";
+import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
 import { categories, categoryParentMoves } from "./schema";
+
+/** Where-clause for "is this archivable row shown in `year`?". An archived
+ * row stays shown for the year it was archived in and every year before it,
+ * and is hidden only from the NEXT year on (see the note on
+ * categories.archivedAt). So: never archived, or archived on/after Jan 1 of
+ * `year`. The old rule compared against Jan 1 of year+1, which hid the row
+ * from the whole year it was archived in - its already-logged spending
+ * vanished from that year's totals and shifted every carry-over after it. */
+export function shownInYear(archivedAtCol: SQLiteColumn, year: number) {
+  return or(isNull(archivedAtCol), gte(archivedAtCol, new Date(year, 0, 1)));
+}
 
 export type ParentMove = { id: number; categoryId: number; parentId: number | null; effectiveYear: number };
 
@@ -125,9 +137,8 @@ export async function moveCategoryParent(categoryId: number, newParentId: number
 export function reorderCategoryTo(categoryId: number, toIndex: number, year: number): Promise<boolean> {
   return inTransaction(async () => {
     if (!Number.isInteger(toIndex)) throw new Error("Pick a position.");
-    const startOfNextYear = new Date(year + 1, 0, 1);
     const cats = await db.query.categories.findMany({
-      where: or(isNull(categories.archivedAt), gte(categories.archivedAt, startOfNextYear)),
+      where: shownInYear(categories.archivedAt, year),
       orderBy: (c, { asc }) => [asc(c.sortOrder), asc(c.id)], // same order the grid uses (id breaks ties)
     });
     const effectiveParents = resolveEffectiveParents(cats, await db.select().from(categoryParentMoves), year);
@@ -161,9 +172,8 @@ export function reorderCategoryTo(categoryId: number, toIndex: number, year: num
 /** One place up or down - the same move, a step at a time. Returns false at
  * either end. */
 export async function moveCategoryOrder(categoryId: number, direction: "up" | "down", year: number): Promise<boolean> {
-  const startOfNextYear = new Date(year + 1, 0, 1);
   const cats = await db.query.categories.findMany({
-    where: or(isNull(categories.archivedAt), gte(categories.archivedAt, startOfNextYear)),
+    where: shownInYear(categories.archivedAt, year),
     orderBy: (c, { asc }) => [asc(c.sortOrder), asc(c.id)],
   });
   const effectiveParents = resolveEffectiveParents(cats, await db.select().from(categoryParentMoves), year);
