@@ -1,14 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "./index";
 import { getAppSettings } from "./settings";
-import { effectiveParentOf, groupChildrenByParent, resolveEffectiveParents, shownInYear } from "./category-tree";
+import { shownIncomeSources } from "./income-order";
+import { effectiveParentOf, groupChildrenByParent, resolveEffectiveParents, shownCategories } from "./category-tree";
 import {
-  categories,
   categoryEntries,
   categoryParentMoves,
   expenseEntries,
   incomeEntries,
-  incomeSources,
   incomeTransactions,
 } from "./schema";
 
@@ -251,10 +250,9 @@ export async function getGridData(year: number): Promise<GridData> {
   // today must never change what this year's or a past year's
   // SUBTOTAL/AVAILABLE/carry-over said. So `year` shows it when archivedAt
   // is null, or falls in `year` or later (see shownInYear).
-  const cats = await db.query.categories.findMany({
-    where: shownInYear(categories.archivedAt, year),
-    orderBy: (c, { asc }) => [asc(c.sortOrder)],
-  });
+  // Archived rows with nothing at all in this year are left out too (see
+  // shownCategories) - empty clutter, and dropping them can't change a total.
+  const cats = await shownCategories(year);
 
   const entries = await db
     .select()
@@ -283,10 +281,7 @@ export async function getGridData(year: number): Promise<GridData> {
     .where(eq(incomeTransactions.year, year));
 
   // Same year-relative visibility as categories - see the comment on cats above.
-  const sources = await db.query.incomeSources.findMany({
-    where: shownInYear(incomeSources.archivedAt, year),
-    orderBy: (s, { asc }) => [asc(s.sortOrder)],
-  });
+  const sources = await shownIncomeSources(year);
 
   // Previous December's data (for January's "use last month" hint), which
   // may live in the prior year's rows.

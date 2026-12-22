@@ -1,7 +1,24 @@
 import { eq } from "drizzle-orm";
 import { db, inTransaction } from "./index";
-import { incomeSources } from "./schema";
+import { incomeEntries, incomeSources, incomeTransactions } from "./schema";
 import { shownInYear } from "./category-tree";
+
+/** The income sources the grid shows for `year`, in grid order - the same
+ * rule as shownCategories: an archived source with nothing in `year` (no
+ * budgeted entry, no received transaction) is left out as empty clutter and
+ * can't change a total. Never-archived sources are always shown. */
+export async function shownIncomeSources(year: number) {
+  const sources = await db.query.incomeSources.findMany({
+    where: shownInYear(incomeSources.archivedAt, year),
+    orderBy: (s, { asc }) => [asc(s.sortOrder), asc(s.id)], // id breaks ties
+  });
+  if (!sources.some((s) => s.archivedAt)) return sources;
+  const withData = new Set<number>([
+    ...(await db.selectDistinct({ id: incomeEntries.incomeSourceId }).from(incomeEntries).where(eq(incomeEntries.year, year))).map((r) => r.id),
+    ...(await db.selectDistinct({ id: incomeTransactions.incomeSourceId }).from(incomeTransactions).where(eq(incomeTransactions.year, year))).map((r) => r.id),
+  ]);
+  return sources.filter((s) => !s.archivedAt || withData.has(s.id));
+}
 
 const MAX_NAME = 80;
 
@@ -22,10 +39,7 @@ export async function renameIncomeSource(id: number, name: string) {
 export function reorderIncomeSourceTo(id: number, toIndex: number, year: number): Promise<boolean> {
   return inTransaction(async () => {
     if (!Number.isInteger(toIndex)) throw new Error("Pick a position.");
-    const shown = await db.query.incomeSources.findMany({
-      where: shownInYear(incomeSources.archivedAt, year),
-      orderBy: (s, { asc }) => [asc(s.sortOrder), asc(s.id)], // same order the grid uses (id breaks ties)
-    });
+    const shown = await shownIncomeSources(year); // exactly the list the grid draws
     const me = shown.find((s) => s.id === id);
     if (!me) throw new Error("That income source isn't shown for this year.");
     const from = shown.findIndex((s) => s.id === id);

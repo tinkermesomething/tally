@@ -1,7 +1,7 @@
 import { eq, gte, isNull, or } from "drizzle-orm";
 import { db, inTransaction } from "./index";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";
-import { categories, categoryParentMoves } from "./schema";
+import { categories, categoryEntries, categoryParentMoves, expenseEntries } from "./schema";
 
 /** Where-clause for "is this archivable row shown in `year`?". An archived
  * row stays shown for the year it was archived in and every year before it,
@@ -12,6 +12,34 @@ import { categories, categoryParentMoves } from "./schema";
  * vanished from that year's totals and shifted every carry-over after it. */
 export function shownInYear(archivedAtCol: SQLiteColumn, year: number) {
   return or(isNull(archivedAtCol), gte(archivedAtCol, new Date(year, 0, 1)));
+}
+
+/** The categories the grid shows for `year`, in grid order. Builds on
+ * shownInYear, then drops ARCHIVED rows that have nothing in `year` (no
+ * planned entry, no expense) - they would only be empty clutter, and a row
+ * with no entries holds no money, so dropping it can't change any total.
+ * Rows that are not archived are never dropped. A parent stays when any
+ * child (by its parent for `year`, so moved children count) stays, so a
+ * child never loses its home. The grid and the reorder moves must use this
+ * same list, or "move up" would count a row the grid doesn't draw. */
+export async function shownCategories(year: number) {
+  const cats = await db.query.categories.findMany({
+    where: shownInYear(categories.archivedAt, year),
+    orderBy: (c, { asc }) => [asc(c.sortOrder), asc(c.id)], // id breaks ties
+  });
+  if (!cats.some((c) => c.archivedAt)) return cats;
+  const withData = new Set<number>([
+    ...(await db.selectDistinct({ id: categoryEntries.categoryId }).from(categoryEntries).where(eq(categoryEntries.year, year))).map((r) => r.id),
+    ...(await db.selectDistinct({ id: expenseEntries.categoryId }).from(expenseEntries).where(eq(expenseEntries.year, year))).map((r) => r.id),
+  ]);
+  const effectiveParents = resolveEffectiveParents(cats, await db.select().from(categoryParentMoves), year);
+  const keep = new Set(cats.filter((c) => !c.archivedAt || withData.has(c.id)).map((c) => c.id));
+  // One pass is enough: the tree is two levels (parent -> child).
+  for (const c of cats) {
+    const parentId = effectiveParentOf(effectiveParents, c);
+    if (parentId !== null && keep.has(c.id)) keep.add(parentId);
+  }
+  return cats.filter((c) => keep.has(c.id));
 }
 
 export type ParentMove = { id: number; categoryId: number; parentId: number | null; effectiveYear: number };
@@ -137,10 +165,7 @@ export async function moveCategoryParent(categoryId: number, newParentId: number
 export function reorderCategoryTo(categoryId: number, toIndex: number, year: number): Promise<boolean> {
   return inTransaction(async () => {
     if (!Number.isInteger(toIndex)) throw new Error("Pick a position.");
-    const cats = await db.query.categories.findMany({
-      where: shownInYear(categories.archivedAt, year),
-      orderBy: (c, { asc }) => [asc(c.sortOrder), asc(c.id)], // same order the grid uses (id breaks ties)
-    });
+    const cats = await shownCategories(year); // exactly the list the grid draws
     const effectiveParents = resolveEffectiveParents(cats, await db.select().from(categoryParentMoves), year);
     const me = cats.find((c) => c.id === categoryId);
     if (!me) throw new Error("That category isn't shown for this year.");
@@ -172,10 +197,7 @@ export function reorderCategoryTo(categoryId: number, toIndex: number, year: num
 /** One place up or down - the same move, a step at a time. Returns false at
  * either end. */
 export async function moveCategoryOrder(categoryId: number, direction: "up" | "down", year: number): Promise<boolean> {
-  const cats = await db.query.categories.findMany({
-    where: shownInYear(categories.archivedAt, year),
-    orderBy: (c, { asc }) => [asc(c.sortOrder), asc(c.id)],
-  });
+  const cats = await shownCategories(year);
   const effectiveParents = resolveEffectiveParents(cats, await db.select().from(categoryParentMoves), year);
   const me = cats.find((c) => c.id === categoryId);
   if (!me) throw new Error("That category isn't shown for this year.");
