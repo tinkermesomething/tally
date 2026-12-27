@@ -19,9 +19,55 @@ import {
   PENDING_CONNECTION_COOKIE,
   type PendingConnection,
 } from "@/lib/gocardless";
+import {
+  listAspsps,
+  startAuthorization,
+  consentValidUntil,
+  enableBankingRedirectUrl,
+  EB_PENDING_COOKIE,
+  type EbPendingConnection,
+} from "@/lib/enable-banking";
+import { ENABLE_BANKING_PROVIDER, GOCARDLESS_PROVIDER } from "@/lib/bank-provider-names";
 import { setGocardlessCredentials, clearGocardlessCredentials } from "@/lib/db/gocardless-credentials";
+import {
+  getEnableBankingCredentials,
+  setEnableBankingCredentials,
+  clearEnableBankingCredentials,
+} from "@/lib/db/enable-banking-credentials";
 
+/** One bank, whichever provider lists it. For Enable Banking `id` is the bank's
+ * name (that is how their API names a bank) and the transaction days are not
+ * used. */
 type Institution = { id: string; name: string; transaction_total_days: number; max_access_valid_for_days: number };
+
+async function requireEnableBankingCredentials() {
+  const creds = await getEnableBankingCredentials();
+  if (!creds) throw new Error("Add your Enable Banking application id and private key first.");
+  return creds;
+}
+
+/** Enable Banking lists banks per country. GoCardless is asked for GB too. */
+const BANK_COUNTRY = "GB";
+
+async function institutionsFor(provider: string): Promise<Institution[]> {
+  if (provider === GOCARDLESS_PROVIDER) {
+    return (await listInstitutions(BANK_COUNTRY)).map((i) => ({
+      id: i.id,
+      name: i.name,
+      transaction_total_days: i.transaction_total_days,
+      max_access_valid_for_days: i.max_access_valid_for_days,
+    }));
+  }
+  if (provider === ENABLE_BANKING_PROVIDER) {
+    return (await listAspsps(await requireEnableBankingCredentials(), BANK_COUNTRY)).map((a) => ({
+      id: a.name,
+      name: a.name,
+      transaction_total_days: 0,
+      max_access_valid_for_days: Math.floor(a.maximumConsentValiditySeconds / 86400),
+    }));
+  }
+  throw new Error(`Unknown bank provider "${provider}".`);
+}
 
 export async function syncBankAccountNow(id: number): Promise<{ staged: number }> {
   return requireSession(async () => {
@@ -50,22 +96,12 @@ export async function archiveLinkedBankAccount(id: number) {
   });
 }
 
-export async function listBankInstitutions() {
-  return requireSession(async () => {
-    const institutions = await listInstitutions("GB");
-    return institutions
-      .map((i) => ({
-        id: i.id,
-        name: i.name,
-        transaction_total_days: i.transaction_total_days,
-        max_access_valid_for_days: i.max_access_valid_for_days,
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  });
+export async function listBankInstitutions(provider: string) {
+  return requireSession(async () => (await institutionsFor(provider)).sort((a, b) => a.name.localeCompare(b.name)));
 }
 
-export async function startBankConnection(institution: Institution): Promise<{ link: string }> {
-  return requireSession((user) => beginConsent(user, institution));
+export async function startBankConnection(provider: string, institution: Institution): Promise<{ link: string }> {
+  return requireSession((user) => beginConsent(user, provider, institution));
 }
 
 /** Renews the access of a linked account, without picking the bank again. The
@@ -75,10 +111,69 @@ export async function reconnectBankAccount(id: number): Promise<{ link: string }
   return requireSession(async (user) => {
     const account = (await getBankAccounts()).find((a) => a.id === id);
     if (!account || account.provider === CSV_PROVIDER) throw new Error("That account has no bank connection to renew.");
-    const institution = (await listInstitutions("GB")).find((i) => i.id === account.institutionId);
+    const institution = (await institutionsFor(account.provider)).find((i) => i.id === account.institutionId);
     if (!institution) throw new Error("Your bank is not in the provider's list any more. Use Connect account instead.");
-    return beginConsent(user, institution);
+    return beginConsent(user, account.provider, institution);
   });
+}
+
+function beginConsent(user: { id: number }, provider: string, institution: Institution): Promise<{ link: string }> {
+  if (provider === ENABLE_BANKING_PROVIDER) return beginEnableBankingConsent(user, institution);
+  if (provider === GOCARDLESS_PROVIDER) return beginGoCardlessConsent(user, institution);
+  throw new Error(`Unknown bank provider "${provider}".`);
+}
+
+/** Starts the Enable Banking consent flow: asks for a link to the bank's own
+ * consent page, valid for the longest period that bank allows, and stashes the
+ * correlation state in an httpOnly cookie (Lax, for the same reason as the
+ * GoCardless one below). */
+async function beginEnableBankingConsent(user: { id: number }, institution: Institution): Promise<{ link: string }> {
+  const creds = await requireEnableBankingCredentials();
+  const validUntil = consentValidUntil(institution.max_access_valid_for_days * 86400);
+  const state = crypto.randomUUID();
+  const { url } = await startAuthorization(creds, {
+    aspspName: institution.id,
+    country: BANK_COUNTRY,
+    validUntil,
+    state,
+    redirectUrl: enableBankingRedirectUrl(),
+  });
+  const pending: EbPendingConnection = {
+    userId: user.id,
+    state,
+    institutionId: institution.id,
+    institutionName: institution.name,
+    validUntil: validUntil.toISOString(),
+  };
+  (await cookies()).set(EB_PENDING_COOKIE, JSON.stringify(pending), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 15 * 60,
+    path: "/",
+  });
+  return { link: url };
+}
+
+/** Saves the signed-in user's own Enable Banking application. Anyone may do
+ * this for themselves: their app only ever reaches their own accounts. The
+ * private key is write-only, like the GoCardless secret. */
+export async function saveEnableBankingCredentialsAction(applicationId: string, privateKeyPem: string): Promise<ActionResult> {
+  return requireSession(() =>
+    toResult(async () => {
+      await setEnableBankingCredentials(applicationId, privateKeyPem);
+      revalidatePath("/settings");
+    })
+  );
+}
+
+export async function clearEnableBankingCredentialsAction(): Promise<ActionResult> {
+  return requireSession(() =>
+    toResult(async () => {
+      await clearEnableBankingCredentials();
+      revalidatePath("/settings");
+    })
+  );
 }
 
 /** Starts the GoCardless consent flow: creates an agreement scoped to this
@@ -88,7 +183,7 @@ export async function reconnectBankAccount(id: number): Promise<{ link: string }
  * state in an httpOnly cookie (see PENDING_CONNECTION_COOKIE's own comment
  * for why - not query params), and hands back the link to send the user
  * to their bank. */
-async function beginConsent(user: { id: number }, institution: Institution): Promise<{ link: string }> {
+async function beginGoCardlessConsent(user: { id: number }, institution: Institution): Promise<{ link: string }> {
   const redirectUrl = process.env.GOCARDLESS_REDIRECT_URL;
   if (!redirectUrl) throw new Error("GOCARDLESS_REDIRECT_URL is not configured.");
 

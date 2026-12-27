@@ -8,6 +8,7 @@ import { archiveLinkedBankAccount, reconnectBankAccount, renameBankAccount, sync
 import { runAction } from "@/lib/action-result";
 import { formatPence } from "@/lib/money";
 import { formatDate } from "@/lib/date-format";
+import { providerLabel } from "@/lib/bank-provider-names";
 import { useAppSettings } from "@/components/providers/app-settings-provider";
 import type { RecentTransaction } from "@/lib/db/bank-sync";
 import { needsAttention } from "@/lib/consent";
@@ -125,7 +126,7 @@ export function BankAccountSettingsRow({
           {alias ? `${displayName} · ` : ""}
           {csvOnly
             ? "CSV only · add transactions with Import CSV on the Review page"
-            : `${provider} · last synced ${lastSyncedAt ? new Date(lastSyncedAt).toLocaleDateString() : "never"}`}
+            : `${providerLabel(provider)} · last synced ${lastSyncedAt ? new Date(lastSyncedAt).toLocaleDateString() : "never"}`}
         </span>
         {aliasError && <span className="text-xs text-status-critical">{aliasError}</span>}
       </div>

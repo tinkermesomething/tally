@@ -23,6 +23,16 @@ type Pragmas = { name: string }[];
 const quote = (id: string) => `"${id.replace(/"/g, '""')}"`;
 const userTables = (conn: Database.Database) =>
   (conn.prepare("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name not like '__drizzle%'").all() as Pragmas).map((t) => t.name);
+
+/** Tables that hold a secret the app uses to act for the user, rather than the
+ * user's budget. A backup is a plain file (the password wrapper is optional,
+ * and the safety copy made before a restore is never wrapped), so these are
+ * left out of backups and left alone by restores. Putting one back is a paste
+ * in Settings. Today: the Enable Banking private key, which would otherwise
+ * let anyone holding a backup read the user's bank accounts, live, until
+ * their consent ends. */
+const SECRET_TABLES = new Set(["enable_banking_credentials"]);
+const backedUpTables = (conn: Database.Database) => userTables(conn).filter((t) => !SECRET_TABLES.has(t));
 const columnsOf = (conn: Database.Database, table: string, schema = "main") =>
   (conn.prepare(`select name from pragma_table_info(?, ?)`).all(table, schema) as Pragmas).map((c) => c.name);
 
@@ -52,7 +62,7 @@ export async function writeBackup(dest: string) {
   sqlite.pragma("foreign_keys = OFF");
   sqlite.prepare("ATTACH DATABASE ? AS backup_dest KEY ''").run(dest);
   try {
-    for (const table of userTables(sqlite)) {
+    for (const table of backedUpTables(sqlite)) {
       const cols = columnsOf(sqlite, table).map(quote).join(", ");
       sqlite.exec(`insert into backup_dest.${quote(table)} (${cols}) select ${cols} from main.${quote(table)}`);
     }
@@ -87,7 +97,7 @@ function assertRestorable(file: string) {
     const theirs = new Set(userTables(probe));
     if (!theirs.has("categories") || !theirs.has("app_settings")) throw new Error("That file isn't a Tally backup.");
     // A backup from a NEWER version has columns this one doesn't know: restoring it would silently drop data.
-    for (const table of userTables(sqlite)) {
+    for (const table of backedUpTables(sqlite)) {
       if (!theirs.has(table)) continue;
       const known = new Set(columnsOf(sqlite, table));
       const extra = columnsOf(probe, table).filter((c) => !known.has(c));
@@ -132,7 +142,7 @@ export async function restoreFromFile(file: string): Promise<RestoreResult> {
       const theirs = new Set(
         (sqlite.prepare("select name from restore_src.sqlite_master where type = 'table'").all() as Pragmas).map((t) => t.name)
       );
-      for (const table of userTables(sqlite)) {
+      for (const table of backedUpTables(sqlite)) {
         sqlite.exec(`delete from main.${quote(table)}`);
         if (!theirs.has(table)) continue;
         const have = new Set(columnsOf(sqlite, table, "restore_src"));
@@ -146,7 +156,7 @@ export async function restoreFromFile(file: string): Promise<RestoreResult> {
       sqlite.exec("delete from main.sqlite_sequence");
       const hasSeq = sqlite.prepare("select 1 from restore_src.sqlite_master where name = 'sqlite_sequence'").get();
       if (hasSeq) {
-        const live = userTables(sqlite).map((t) => `'${t.replace(/'/g, "''")}'`).join(", ");
+        const live = backedUpTables(sqlite).map((t) => `'${t.replace(/'/g, "''")}'`).join(", ");
         sqlite.exec(`insert into main.sqlite_sequence (name, seq) select name, seq from restore_src.sqlite_sequence where name in (${live})`);
       }
       const broken = sqlite.pragma("foreign_key_check") as unknown[];

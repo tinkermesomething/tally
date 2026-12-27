@@ -476,6 +476,20 @@ export const gocardlessCredentials = sqliteTable("gocardless_credentials", {
     .default(sql`(current_timestamp)`),
 });
 
+/** One Enable Banking application per user - their own app id and RSA private
+ * key. Enable Banking's free personal mode only reaches accounts the app's
+ * own owner linked, so (unlike GoCardless) these can't be one shared pair
+ * for the whole instance. Lives in the per-user encrypted file, not the
+ * shared keystore, because the private key signs every API call. */
+export const enableBankingCredentials = sqliteTable("enable_banking_credentials", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  applicationId: text("application_id").notNull(),
+  privateKeyPem: text("private_key_pem").notNull(),
+  updatedAt: text("updated_at")
+    .notNull()
+    .default(sql`(current_timestamp)`),
+});
+
 /** A linked bank account (GoCardless for now, provider is a plain string so
  * a second provider never needs a schema change). One row per real account
  * - the user has 2, and nothing here assumes just one. consentExpiresAt
@@ -518,6 +532,11 @@ export const bankAccounts = sqliteTable("bank_accounts", {
   // existed. Feeds the net worth page; nothing else reads it.
   cachedBalancePence: integer("cached_balance_pence"),
   balanceUpdatedAt: integer("balance_updated_at", { mode: "timestamp" }),
+  // An id that survives re-authorisation. Enable Banking hands out NEW account
+  // ids with every new session, so externalAccountId alone can't tell a renewed
+  // account from a new one; this (their identification_hash) can. Null for
+  // GoCardless, whose externalAccountId is already stable.
+  stableAccountId: text("stable_account_id"),
 });
 
 /** A single staged bank transaction, before (or instead of) becoming a real

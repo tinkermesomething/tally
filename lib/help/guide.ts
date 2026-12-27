@@ -332,7 +332,7 @@ export const GUIDE: Section[] = [
     blocks: [
       {
         bullets: [
-          "Bank sync (Settings > Bank sync) connects a bank through GoCardless and imports its transactions automatically. A connection expires after a while, and a badge on your avatar warns you when one is close to expiring.",
+          "Bank sync (Settings > Bank sync) connects a bank through Enable Banking or GoCardless and imports its transactions automatically. A connection expires after a while, and a badge on your avatar warns you when one is close to expiring.",
           "Household, once an admin turns it on, shows the categories that people on the same server chose to share.",
         ],
       },

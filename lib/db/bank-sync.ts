@@ -18,7 +18,7 @@ import {
   savingsBuckets,
   savingsEntries,
 } from "./schema";
-import { getAccountTransactions, getAccountBalances, pickBalance, toRawImportedTransaction, gcAmountToPence, payeeFromTransaction } from "../gocardless";
+import { providerFor } from "../bank-providers";
 import {
   validateConditions,
   allConditionsMatch,
@@ -39,6 +39,7 @@ export async function addBankAccount(input: {
   externalAccountId: string;
   displayName: string;
   consentExpiresAt: Date;
+  stableAccountId?: string;
 }) {
   const [created] = await db.insert(bankAccounts).values(input).returning();
   return created;
@@ -107,14 +108,21 @@ export async function linkOrRenewBankAccount(input: {
   externalAccountId: string;
   displayName: string;
   consentExpiresAt: Date;
+  /** Set when the provider changes externalAccountId on every renewal
+   * (Enable Banking does). Matching on it keeps a renewed account from being
+   * linked a second time. */
+  stableAccountId?: string;
 }) {
   const existing = await db.query.bankAccounts.findFirst({
-    where: eq(bankAccounts.externalAccountId, input.externalAccountId),
+    where: input.stableAccountId
+      ? and(eq(bankAccounts.provider, input.provider), eq(bankAccounts.stableAccountId, input.stableAccountId))
+      : eq(bankAccounts.externalAccountId, input.externalAccountId),
   });
   if (existing) {
     const [updated] = await db
       .update(bankAccounts)
       .set({
+        externalAccountId: input.externalAccountId,
         requisitionId: input.requisitionId,
         consentExpiresAt: input.consentExpiresAt,
         displayName: input.displayName,
@@ -154,25 +162,15 @@ export async function syncBankAccount(bankAccountId: number): Promise<{ staged: 
   const dateFrom = account.lastSyncedAt
     ? new Date(account.lastSyncedAt.getTime() - SYNC_OVERLAP_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
     : undefined;
-  const { booked, pending } = await getAccountTransactions(account.externalAccountId, dateFrom);
-  // One malformed item must not block the account's other transactions (or
-  // keep lastSyncedAt from advancing) - skip it loudly instead.
-  const raw = booked.flatMap((t) => {
-    const parsed = toRawImportedTransaction(t);
-    if (!parsed) console.warn(`[bank-sync] skipped unusable booked transaction on account ${bankAccountId}:`, t.transactionId ?? t.internalTransactionId);
-    return parsed ? [parsed] : [];
-  });
-  const staged = await stageImportedTransactions(bankAccountId, raw);
+  const provider = providerFor(account.provider);
+  const { booked, pending } = await provider.fetchTransactions(account, dateFrom);
+  const staged = await stageImportedTransactions(bankAccountId, booked);
 
   // Cached here (one call, shared with the real sync) rather than
   // fetched separately by the Review page - see the schema comment on
   // pendingPreviewJson for why a second live call per page view isn't
   // safe against this endpoint's own rate limit.
-  const pendingPreview: Omit<PendingPreviewTransaction, "bankAccountId" | "bankAccountName" | "pencilled" | "ruleMatch" | "incomeRuleMatch">[] = pending.map((t) => ({
-    amountPence: gcAmountToPence(t.transactionAmount.amount),
-    date: t.bookingDate ?? t.valueDate ?? null,
-    payeeRaw: payeeFromTransaction(t),
-  }));
+  const pendingPreview: Omit<PendingPreviewTransaction, "bankAccountId" | "bankAccountName" | "pencilled" | "ruleMatch" | "incomeRuleMatch">[] = pending;
 
   // One extra GoCardless call per sync (not per page view - see the net
   // worth page, which only ever reads the cached columns below). A bank
@@ -181,8 +179,8 @@ export async function syncBankAccount(bankAccountId: number): Promise<{ staged: 
   // point of syncing, the balance is a bonus.
   let balanceUpdate: { cachedBalancePence: number; balanceUpdatedAt: Date } | undefined;
   try {
-    const balance = pickBalance(await getAccountBalances(account.externalAccountId));
-    if (balance) balanceUpdate = { cachedBalancePence: gcAmountToPence(balance.balanceAmount.amount), balanceUpdatedAt: new Date() };
+    const balancePence = await provider.fetchBalancePence(account);
+    if (balancePence !== null) balanceUpdate = { cachedBalancePence: balancePence, balanceUpdatedAt: new Date() };
   } catch (err) {
     console.warn(`[bank-sync] couldn't fetch balance for account ${bankAccountId}:`, err);
   }

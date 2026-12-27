@@ -20,31 +20,44 @@ type Institution = {
   max_access_valid_for_days: number;
 };
 
-export function ConnectBankAccountDialog() {
+/** `providers` lists only the ones that are set up, so every choice shown here
+ * can actually connect. With none set up the button explains what to do. */
+export function ConnectBankAccountDialog({ providers }: { providers: { id: string; label: string }[] }) {
   const [open, setOpen] = useState(false);
+  const [provider, setProvider] = useState(providers[0]?.id ?? "");
   const [institutions, setInstitutions] = useState<Institution[] | null>(null);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
+  function loadBanks(forProvider: string) {
+    setInstitutions(null);
+    setError(null);
+    startTransition(async () => {
+      try {
+        setInstitutions(await listBankInstitutions(forProvider));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load banks.");
+      }
+    });
+  }
+
   function handleOpenChange(next: boolean) {
     setOpen(next);
-    if (next && institutions === null) {
-      startTransition(async () => {
-        try {
-          setInstitutions(await listBankInstitutions());
-        } catch (err) {
-          setError(err instanceof Error ? err.message : "Failed to load banks.");
-        }
-      });
-    }
+    if (next && institutions === null) loadBanks(provider);
+  }
+
+  function handleProviderChange(next: string) {
+    setProvider(next);
+    setSearch("");
+    loadBanks(next);
   }
 
   function handleSelect(institution: Institution) {
     setError(null);
     startTransition(async () => {
       try {
-        const { link } = await startBankConnection(institution);
+        const { link } = await startBankConnection(provider, institution);
         window.location.href = link;
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to start connection.");
@@ -53,6 +66,15 @@ export function ConnectBankAccountDialog() {
   }
 
   const filtered = institutions?.filter((i) => i.name.toLowerCase().includes(search.toLowerCase()));
+
+  if (providers.length === 0) {
+    return (
+      <Button size="sm" variant="outline" disabled title="Set up a bank provider below first">
+        <Landmark className="size-4" />
+        Connect account
+      </Button>
+    );
+  }
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -69,6 +91,22 @@ export function ConnectBankAccountDialog() {
           <DialogTitle>Connect a bank account</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
+          {providers.length > 1 && (
+            <div className="flex gap-1" role="group" aria-label="Bank provider">
+              {providers.map((p) => (
+                <Button
+                  key={p.id}
+                  type="button"
+                  size="sm"
+                  variant={p.id === provider ? "default" : "outline"}
+                  disabled={pending}
+                  onClick={() => handleProviderChange(p.id)}
+                >
+                  {p.label}
+                </Button>
+              ))}
+            </div>
+          )}
           <Input
             placeholder="Search banks..."
             value={search}

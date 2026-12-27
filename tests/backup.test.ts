@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { withTestDb } from "./helpers/db";
 import { db, sqlite } from "@/lib/db";
-import { categories, incomeSources } from "@/lib/db/schema";
+import { categories, enableBankingCredentials, incomeSources } from "@/lib/db/schema";
 import { backupDir, restoreFromFile, writeBackup } from "@/lib/db/backup";
 
 const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), "tally-bk-")), "b.db");
@@ -34,6 +34,43 @@ describe("backup and restore", () => {
     expect((safety.prepare("select count(*) as n from categories").get() as { n: number }).n).toBe(3);
     safety.close();
     expect(res.safetyBackup.startsWith(backupDir())).toBe(true);
+  });
+
+  it("never writes the Enable Banking private key into a backup, plain or not", async () => {
+    await db.insert(categories).values({ name: "Rent" });
+    await db.insert(enableBankingCredentials).values({ applicationId: "app-1", privateKeyPem: "-----BEGIN PRIVATE KEY-----SECRET-----END PRIVATE KEY-----" });
+    const file = tmp();
+    await writeBackup(file);
+
+    const copy = new Database(file, { readonly: true });
+    expect((copy.prepare("select count(*) as n from categories").get() as { n: number }).n).toBe(1);
+    expect((copy.prepare("select count(*) as n from enable_banking_credentials").get() as { n: number }).n).toBe(0);
+    copy.close();
+    expect(fs.readFileSync(file).includes("SECRET")).toBe(false);
+  });
+
+  it("a restore leaves the user's Enable Banking key where it was, and never copies one in or out of the safety copy", async () => {
+    await db.insert(categories).values({ name: "Rent" });
+    const file = tmp();
+    await writeBackup(file);
+    await db.insert(enableBankingCredentials).values({ applicationId: "app-1", privateKeyPem: "KEY-SECRET" });
+
+    const res = await restoreFromFile(file);
+    expect((await db.select().from(enableBankingCredentials)).map((c) => c.applicationId)).toEqual(["app-1"]);
+    expect(fs.readFileSync(res.safetyBackup).includes("KEY-SECRET")).toBe(false);
+  });
+
+  it("a backup that did carry a key table (made elsewhere) cannot overwrite the live key", async () => {
+    await db.insert(categories).values({ name: "Rent" });
+    const file = tmp();
+    await writeBackup(file);
+    const foreign = new Database(file);
+    foreign.prepare("insert into enable_banking_credentials (application_id, private_key_pem) values ('attacker', 'ATTACKER-KEY')").run();
+    foreign.close();
+    await db.insert(enableBankingCredentials).values({ applicationId: "mine", privateKeyPem: "MY-KEY" });
+
+    await restoreFromFile(file);
+    expect((await db.select().from(enableBankingCredentials)).map((c) => c.applicationId)).toEqual(["mine"]);
   });
 
   it("new rows keep getting fresh ids after a restore", async () => {

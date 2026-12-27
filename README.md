@@ -34,7 +34,9 @@ Tally started as a replacement for a spreadsheet that had outgrown itself: a mon
 
 It's built for one household (or one person) at a time, run on hardware you own. It is **not** a business accounting tool - no invoicing, no tax reporting, no multi-entity support, no double-entry bookkeeping. If you need any of that, Tally isn't it.
 
-**Bank sync is EU/UK-only.** It connects through [GoCardless Bank Account Data](https://gocardless.com/bank-account-data/), which only reaches banks on the EU/UK Open Banking (PSD2) network - there's no path to US, Canadian, or other banks outside that network, and that's not a Tally limitation to fix, it's the scope of the one provider it integrates with. Everywhere else, CSV import covers the gap. The budgeting itself (currencies, categories, reports) isn't region-locked at all - only automatic bank sync is.
+**Bank sync is EU/UK-only.** It connects through [Enable Banking](https://enablebanking.com) (free for personal use) or, if you already have keys, [GoCardless Bank Account Data](https://gocardless.com/bank-account-data/). Both only reach banks on the EU/UK Open Banking (PSD2) network - there's no path to US, Canadian, or other banks outside that network, and that's not a Tally limitation to fix, it's the scope of the providers it integrates with. Everywhere else, CSV import covers the gap. The budgeting itself (currencies, categories, reports) isn't region-locked at all - only automatic bank sync is.
+
+Enable Banking's free personal mode only reaches accounts you link yourself, so each person registers their own application there and pastes its id and private key into Settings > Bank sync (see [Enable Banking setup](#enable-banking-setup)). The two providers work side by side: each linked account remembers which one it uses.
 
 <p align="center">
   <img src="docs/screenshots/11-reports-trend.png" alt="Reports: spend trend over the year, stacked by category">
@@ -124,8 +126,8 @@ It's built for one household (or one person) at a time, run on hardware you own.
 - **Net worth**: assets and linked bank accounts combined into one figure, tracked over time with a trend chart
 - **Bills**: recurring bills with a due day, auto-populated into the grid each month so they're never forgotten
 - **Reports**: category spend grouped and charted by year/month - budgeted vs. spent, compare (its total counts overspend only, so a saving elsewhere can't hide an overspend), trend, variance - exportable to PDF (landscape by default) for the whole page or a single panel
-- **Bank sync** (EU/UK only - see above): connects real accounts via GoCardless Bank Account Data (one shared credential pair, admin-managed in Settings > Admin), stages imported transactions for review, auto-categorizes via explicit rules plus a learned-pattern fallback, flags possible duplicates against manual entries (suggestion only, never automatic); unsettled pending transactions can be "pencilled in" as a guess before they clear
-- **CSV and PDF import**: for any account GoCardless can't reach - including every bank outside the EU/UK - or for backfilling history. A PDF statement is read on your own machine or server, never sent anywhere, and is only trusted if it adds up (see [PDF statements](#pdf-statements))
+- **Bank sync** (EU/UK only - see above): connects real accounts via Enable Banking (each person's own application, set up in Settings > Bank sync) or GoCardless Bank Account Data (one shared credential pair, admin-managed in Settings > Admin), stages imported transactions for review, auto-categorizes via explicit rules plus a learned-pattern fallback, flags possible duplicates against manual entries (suggestion only, never automatic); unsettled pending transactions can be "pencilled in" as a guess before they clear
+- **CSV and PDF import**: for any account bank sync can't reach - including every bank outside the EU/UK - or for backfilling history. A PDF statement is read on your own machine or server, never sent anywhere, and is only trusted if it adds up (see [PDF statements](#pdf-statements))
 - **Ingest folder**: drop a bank CSV or PDF into a folder named after the account and Tally imports it, when the app opens (desktop) or every 15 minutes (self-hosted). See [Ingest folder](#ingest-folder)
 - **Backups**: automatic scheduled backups (admin-configured folder/password), plus every account gets its own scoped "download/restore my data" pair
 - **Accounts**: invite people by email. The very first admin is whoever first signs in with the address set as `ALLOWED_EMAIL` - that account is permanent and can never be disabled by anyone, even another admin, so a config mistake elsewhere can't lock everyone out. Anyone else becomes an admin only if your OIDC provider puts them in a group claim called `admin` (configurable via `OIDC_ADMIN_GROUP` if you already use that name for something else; optional either way - most single-household setups never need this); admin status is re-checked on every sign-in, so a group change at the provider takes effect on that person's next login. Admins can also disable/delete an account (a non-admin can delete their own; an admin can't self-delete) and re-link a broken OIDC identity; a profile picture is generated from initials by default, or upload/link your own image (10MB cap)
@@ -158,6 +160,18 @@ The compose file above publishes port 3000 on every network interface, same as a
 Migrations run automatically on boot - no separate migrate step needed, including on first run.
 
 **On OIDC providers:** auth is built against [pocket-id](https://github.com/pocket-id/pocket-id) and tested only against it - that's the one the comments in `auth.config.ts` reference by name. The flow underneath (authorization code + PKCE, a `sub`/`email`/`groups` claim) is standard OIDC, so Authentik, Authelia, Keycloak, and similar should work, but none of them have actually been tried. If you use one of those and hit a snag, an issue with what broke is genuinely useful - this just hasn't been verified yet.
+
+### Enable Banking setup
+
+Do this once per person who wants bank sync. It takes about 10 minutes. It is free for personal use, and the application can only reach accounts its owner links.
+
+1. Sign in at [enablebanking.com/sign-in](https://enablebanking.com/sign-in/) and register a new application in the **production** environment. In the form, choose "Generate in the browser" and export the private key, or make your own with `openssl genrsa -out private.key 4096` and upload a certificate for it.
+2. Set the application's redirect URL to `https://<your tally address>/settings/enable-banking-callback`. It must match `ENABLE_BANKING_REDIRECT_URL`, or the origin of `GOCARDLESS_REDIRECT_URL` if that is all you set.
+3. Open the application in the control panel and use **Activate by linking accounts** to link your own bank account.
+4. In Tally, open Settings > Bank sync, paste the application id and the private key, and save.
+5. Choose **Connect account**, pick your bank, and approve access at the bank. Consent lasts as long as the bank allows (usually up to 180 days). Tally warns you before it ends, and **Reconnect** renews it.
+
+Keep the private key secret. Tally stores it in your own encrypted file and never shows it again after you save it.
 
 ### PDF statements
 
@@ -260,7 +274,7 @@ Releases are built by `.github/workflows/release-desktop.yml` when a GitHub rele
 
 Next.js 15 (App Router, Turbopack) · Tauri 2 (desktop) · TypeScript · Drizzle ORM + better-sqlite3 (SQLCipher-compatible fork) · Auth.js v5 (OIDC, built against pocket-id) · Tailwind · Base UI · recharts
 
-Self-hosted: one container, one SQLite file per account - each encrypted with a key sealed to that account's own OIDC identity, plus a small shared, unencrypted keystore file (account metadata and the GoCardless credential pair - never budget data).
+Self-hosted: one container, one SQLite file per account - each encrypted with a key sealed to that account's own OIDC identity, plus a small shared, unencrypted keystore file (account metadata and the GoCardless credential pair - never budget data). An Enable Banking private key is different: it lives in that person's own encrypted file..
 
 Translated into English, German, French, Italian, Polish, and Portuguese ([CONTRIBUTING.md](CONTRIBUTING.md) if you want to add another).
 
@@ -268,7 +282,7 @@ Translated into English, German, French, Italian, Polish, and Portuguese ([CONTR
 
 - `app/` - routes: `grid`, `household`, `debt`, `savings`, `net-worth`, `bills`, `entries`, `reports`, `review` (bank-sync queue; also holds the Entries tab), `settings` (account, bank sync, categories, income, debts, rules, admin), `api/v1` (the token API)
 - `lib/db/` - schema plus all query/mutation logic, one file per domain (`queries.ts`, `debt.ts`, `bank-sync.ts`, `settings.ts`, `users.ts`); `context.ts`/`pool.ts`/`connection.ts` resolve which account's encrypted file the current request sees
-- `lib/gocardless.ts` - the bank-sync API client
+- `lib/gocardless.ts`, `lib/enable-banking.ts` - the bank-sync API clients; `lib/bank-providers/` puts both behind one interface that sync uses
 - `src-tauri/` - the desktop shell (Rust): starts the bundled server, keychain, data-folder move, updater
 - `lib/desktop/` - desktop-only gate and app lock
 - `components/` - grouped by the route that owns them, plus `ui/` for the shared primitives

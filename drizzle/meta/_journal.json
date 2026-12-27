@@ -302,6 +302,13 @@
       "when": 1795197612004,
       "tag": "0042_ingest_config",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 1798381553860,
+      "tag": "0043_enable_banking",
+      "breakpoints": true
     }
   ]
 }

@@ -45,6 +45,10 @@ import { ConnectBankAccountDialog } from "@/components/settings/connect-bank-acc
 import { BankSyncSchedule } from "@/components/settings/bank-sync-schedule";
 import { GocardlessCredentialsForm } from "@/components/settings/gocardless-credentials-form";
 import { hasGocardlessCredentials } from "@/lib/db/gocardless-credentials";
+import { hasEnableBankingCredentials } from "@/lib/db/enable-banking-credentials";
+import { EnableBankingCredentialsForm } from "@/components/settings/enable-banking-credentials-form";
+import { ENABLE_BANKING_PROVIDER, GOCARDLESS_PROVIDER } from "@/lib/bank-provider-names";
+import { enableBankingRedirectUrl } from "@/lib/enable-banking";
 import { ArchivedList } from "@/components/settings/archived-list";
 import { FilterableList } from "@/components/settings/filterable-list";
 import {
@@ -92,6 +96,16 @@ const displayConditions = (r: Parameters<typeof ruleConditionsOf>[0]) =>
     value: c.field === "amount" ? (parseInt(c.value, 10) / 100).toFixed(2) : c.value,
   }));
 
+/** The redirect URL to show in the setup steps, or null when the server has none
+ * configured (the steps then describe it in words instead of failing the page). */
+function safeEnableBankingRedirectUrl(): string | null {
+  try {
+    return enableBankingRedirectUrl();
+  } catch {
+    return null;
+  }
+}
+
 export default async function SettingsPage({
   searchParams,
 }: {
@@ -111,6 +125,7 @@ export default async function SettingsPage({
     categoryRules,
     savingsBuckets,
     gocardlessConfigured,
+    enableBankingConfigured,
     bills,
     householdEnabled,
     groupStyles,
@@ -126,6 +141,7 @@ export default async function SettingsPage({
     getCategoryRules(),
     getBuckets(),
     hasGocardlessCredentials(),
+    hasEnableBankingCredentials(),
     getBills(),
     isHouseholdEnabled(),
     getGroupStyles(),
@@ -437,7 +453,15 @@ export default async function SettingsPage({
             <p className="rounded-lg border border-status-critical/30 bg-status-critical/10 px-3 py-2 text-sm text-status-critical">
               {/* bankSyncError is one of a few fixed codes the callback route sets - never raw provider text (see its own comment on why). */}
               Connection failed
-              {bankSyncError === "missing_state" ? " (the link had expired)" : bankSyncError.startsWith("not_linked_") ? " (the bank didn't finish linking)" : ""}
+              {bankSyncError === "missing_state"
+                ? " (the link had expired)"
+                : bankSyncError.startsWith("not_linked_")
+                  ? " (the bank didn't finish linking)"
+                  : bankSyncError === "denied"
+                    ? " (access was refused at the bank)"
+                    : bankSyncError === "no_accounts"
+                      ? " (the bank shared no accounts)"
+                      : ""}
               . Try again, or check the bank wasn&apos;t closed partway through.
             </p>
           )}
@@ -453,7 +477,12 @@ export default async function SettingsPage({
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-medium">Linked accounts</h2>
-              <ConnectBankAccountDialog />
+              <ConnectBankAccountDialog
+                providers={[
+                  ...(enableBankingConfigured ? [{ id: ENABLE_BANKING_PROVIDER, label: "Enable Banking" }] : []),
+                  ...(gocardlessConfigured ? [{ id: GOCARDLESS_PROVIDER, label: "GoCardless" }] : []),
+                ]}
+              />
             </div>
             {bankAccounts.length === 0 ? (
               <p className="text-sm text-muted-foreground">No bank accounts linked yet.</p>
@@ -473,6 +502,14 @@ export default async function SettingsPage({
                 ))}
               </div>
             )}
+          </div>
+
+          <div className="space-y-2 border-t border-border pt-4">
+            <h2 className="text-sm font-medium">Enable Banking</h2>
+            <p className="text-xs text-muted-foreground">
+              Free for personal use, and covers UK and EU banks. It reaches only the accounts you link yourself, so each person sets up their own.
+            </p>
+            <EnableBankingCredentialsForm configured={enableBankingConfigured} redirectUrl={safeEnableBankingRedirectUrl()} />
           </div>
         </TabsContent>
         )}
@@ -553,7 +590,8 @@ export default async function SettingsPage({
               <div className="space-y-2 border-t border-border pt-4">
                 <h2 className="text-sm font-medium">GoCardless API credentials</h2>
                 <p className="text-xs text-muted-foreground">
-                  One set, shared by every user&apos;s bank connections on this instance.
+                  One set, shared by every user&apos;s bank connections on this instance. For keys you already have: GoCardless no longer
+                  gives new personal accounts free access, so everyone else should use Enable Banking (Settings &gt; Bank sync).
                 </p>
                 <GocardlessCredentialsForm configured={gocardlessConfigured} />
               </div>
