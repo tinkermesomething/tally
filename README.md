@@ -178,6 +178,14 @@ Do this once per person who wants bank sync. It takes about 10 minutes. It is fr
 
 Keep the private key secret. Tally stores it in your own encrypted file and never shows it again after you save it.
 
+Limits to know about:
+
+- **Personal use only.** Enable Banking's free mode is for your own accounts. Its terms forbid business use and linking accounts that are not yours. Do not share one application between people, and do not use it to sync other people's accounts.
+- **No UK banks, and no banks outside the EEA.** For those, import CSV or PDF statements.
+- **History is short after the first link.** Banks release full history only for about an hour after you approve access, then about 90 days. Tally syncs once right after you connect, so link when you want the history.
+- **Syncs are rate-limited by the banks.** Expect about 4 automatic syncs a day per account.
+- **Reconnect before consent ends.** Access lasts up to 180 days (less at some banks). After it ends, syncing stops until you press **Reconnect**. Your existing transactions stay.
+
 ### PDF statements
 
 Import CSV and the ingest folder also take a PDF statement, if it has real text in it (the kind banks let you download, not a scan or photo). A PDF has no rows, only pieces of text at positions, so Tally rebuilds the rows from those positions and then checks the result. Every date needs exactly one amount. Every date must be inside the period the statement says it covers. If the PDF has a running balance, each balance must follow from the line before it. If any check fails, Tally says why and imports nothing. Many bank PDFs have no balance column, so the dialog shows the money in and money out totals for you to compare with your bank. The dialog shows the oldest and newest line it read, the money in and out totals in your own currency, and any text it left out (page footers and notes), so nothing is dropped unseen. The first PDF for an account goes through the same preview as a CSV, and Tally remembers its columns. An account can take both kinds of file: each kind is checked once, and each is remembered apart.
