@@ -8,7 +8,7 @@ import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { migrationsFolderUpTo } from "./helpers/migrations";
 
 describe("0043_enable_banking - the upgrade from a database that only knows GoCardless", () => {
-  it("keeps every existing bank account and its history, adds an empty stable id, and adds the credentials table", () => {
+  it("keeps every existing bank account and its history, adds empty stable id and country columns, and adds the credentials table", () => {
     const sqlite = new Database(path.join(fs.mkdtempSync(path.join(os.tmpdir(), "tally-db-")), "test.db"));
     sqlite.pragma("foreign_keys = ON");
 
@@ -36,6 +36,7 @@ describe("0043_enable_banking - the upgrade from a database that only knows GoCa
         cached_balance_pence: 101,
         pending_preview_json: '[{"amountPence":-150}]',
         stable_account_id: null,
+        institution_country: null,
       }),
     ]);
     expect(sqlite.prepare("select imported_id, amount_pence from imported_transactions").all()).toEqual([{ imported_id: "gc-1", amount_pence: -995 }]);

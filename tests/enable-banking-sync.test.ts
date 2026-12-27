@@ -7,7 +7,7 @@ import { generateAppKey, newFakeState, startFakeEnableBanking, type FakeState } 
 import { db } from "@/lib/db";
 import { bankAccounts, enableBankingCredentials, importedTransactions } from "@/lib/db/schema";
 
-const gc = vi.hoisted(() => ({ getAccountTransactions: vi.fn(), getAccountBalances: vi.fn() }));
+const gc = vi.hoisted(() => ({ getAccountTransactions: vi.fn(), getAccountBalances: vi.fn(), listInstitutions: vi.fn(), createAgreement: vi.fn(), createRequisition: vi.fn() }));
 vi.mock("@/lib/gocardless", async (orig) => ({ ...(await orig<typeof import("@/lib/gocardless")>()), ...gc }));
 const jar = vi.hoisted(() => {
   const store = new Map<string, string>();
@@ -60,6 +60,9 @@ beforeEach(() => {
   jar.delete.mockClear();
   gc.getAccountTransactions.mockReset();
   gc.getAccountBalances.mockReset();
+  gc.listInstitutions.mockReset();
+  gc.createAgreement.mockReset();
+  gc.createRequisition.mockReset();
 });
 
 withTestDb();
@@ -82,6 +85,10 @@ const row = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 const staged = () => db.select().from(importedTransactions);
+const goodSessionFor = (hash: string) => {
+  state.session.accounts = [{ uid: "u-de", identification_hash: hash, account_id: { iban: "DE00TEST" } }];
+  state.pages["u-de"] = [[]];
+};
 
 describe("Enable Banking credentials", () => {
   it("stores one set per user, trimmed, and says whether they exist without returning the key", async () => {
@@ -269,7 +276,7 @@ describe("starting a connection", () => {
         { name: "NatWest", country: "GB", maximum_consent_validity: 15552000, psu_types: ["personal"] },
         { name: "Barclays", country: "GB", maximum_consent_validity: 7776000, psu_types: ["personal"] },
       ];
-      expect(await listBankInstitutions("enable_banking")).toEqual([
+      expect(await listBankInstitutions("enable_banking", "GB")).toEqual([
         { id: "Barclays", name: "Barclays", transaction_total_days: 0, max_access_valid_for_days: 90 },
         { id: "NatWest", name: "NatWest", transaction_total_days: 0, max_access_valid_for_days: 180 },
       ]);
@@ -280,8 +287,9 @@ describe("starting a connection", () => {
     "asks the bank for a consent just under its maximum, sets the cookie, and returns the bank's link",
     asSignedInUser("test-sub", "t@t", async () => {
       await savedCreds();
+      state.aspsps = [{ name: "NatWest", country: "GB", maximum_consent_validity: 15552000, psu_types: ["personal"] }];
       const before = Date.now();
-      const out = await startBankConnection("enable_banking", { id: "NatWest", name: "NatWest", transaction_total_days: 0, max_access_valid_for_days: 180 });
+      const out = await startBankConnection("enable_banking", "GB", { id: "NatWest", name: "NatWest", transaction_total_days: 0, max_access_valid_for_days: 180 });
       expect(out).toEqual({ link: "https://auth.example/ais/start?sessionid=abc" });
 
       const auth = state.requests.find((r) => r.path === "/auth")!.body as { access: { valid_until: string }; aspsp: unknown; state: string; redirect_url: string; psu_type: string };
@@ -295,16 +303,103 @@ describe("starting a connection", () => {
       const [name, value, options] = jar.set.mock.calls.at(-1)!;
       expect(name).toBe(EB_PENDING_COOKIE);
       const { user } = await resolveCurrentUser();
-      expect(JSON.parse(value)).toMatchObject({ userId: user.id, state: auth.state, institutionId: "NatWest", institutionName: "NatWest" });
+      expect(JSON.parse(value)).toMatchObject({ userId: user.id, state: auth.state, institutionId: "NatWest", institutionName: "NatWest", country: "GB" });
       expect(options).toMatchObject({ httpOnly: true, sameSite: "lax", maxAge: 900 });
+    })
+  );
+
+  it(
+    "takes the consent length from the bank's own entry, not from the browser, so a tampered value cannot overshoot the maximum",
+    asSignedInUser("test-sub", "t@t", async () => {
+      await savedCreds();
+      state.aspsps = [{ name: "Short Bank", country: "GB", maximum_consent_validity: 7776000, psu_types: ["personal"] }];
+      const before = Date.now();
+      await startBankConnection("enable_banking", "GB", { id: "Short Bank", name: "Short Bank", transaction_total_days: 0, max_access_valid_for_days: 9999 });
+      const asked = new Date((state.requests.find((r) => r.path === "/auth")!.body as { access: { valid_until: string } }).access.valid_until).getTime();
+      expect(asked).toBeLessThan(before + 90 * 86400_000);
+    })
+  );
+
+  it(
+    "does not trust a bank name the provider no longer lists",
+    asSignedInUser("test-sub", "t@t", async () => {
+      await savedCreds();
+      state.aspsps = [];
+      await expect(startBankConnection("enable_banking", "GB", { id: "Ghost", name: "Ghost", transaction_total_days: 0, max_access_valid_for_days: 90 })).rejects.toThrow(/not available any more/);
+      expect(state.requests.some((r) => r.path === "/auth")).toBe(false);
+    })
+  );
+
+  it(
+    "lists banks for the country asked for, and keeps that country in the pending connection and on the linked account",
+    asSignedInUser("test-sub", "t@t", async () => {
+      await savedCreds();
+      goodSessionFor("hash-de");
+      state.aspsps = [{ name: "Sparkasse", country: "DE", maximum_consent_validity: 15552000, psu_types: ["personal"] }];
+      expect((await listBankInstitutions("enable_banking", "DE")).map((i) => i.id)).toEqual(["Sparkasse"]);
+      expect(state.requests.at(-1)?.query.get("country")).toBe("DE");
+
+      await startBankConnection("enable_banking", "DE", { id: "Sparkasse", name: "Sparkasse", transaction_total_days: 0, max_access_valid_for_days: 180 });
+      expect((state.requests.find((r) => r.path === "/auth")!.body as { aspsp: unknown }).aspsp).toEqual({ name: "Sparkasse", country: "DE" });
+      const pendingCookie = jar.set.mock.calls.at(-1)![1];
+      expect(JSON.parse(pendingCookie).country).toBe("DE");
+
+      jar.store.set(EB_PENDING_COOKIE, pendingCookie);
+      const state1 = JSON.parse(pendingCookie).state;
+      await callback(new Request(`http://x/settings/enable-banking-callback?code=good-code&state=${state1}`));
+      expect((await getBankAccounts()).map((a) => a.institutionCountry)).toEqual(["DE"]);
+    })
+  );
+
+  it(
+    "renews through the country the account was linked under, and GB for one linked before countries were stored",
+    asSignedInUser("test-sub", "t@t", async () => {
+      await savedCreds();
+      state.aspsps = [{ name: "Sparkasse", country: "DE", maximum_consent_validity: 15552000, psu_types: ["personal"] }];
+      const de = await ebAccount("u-de", "hash-de");
+      await db.update(bankAccounts).set({ institutionId: "Sparkasse", institutionCountry: "DE" }).where(eq(bankAccounts.id, de.id));
+      await reconnectBankAccount(de.id);
+      expect(state.requests.filter((r) => r.path === "/aspsps").at(-1)?.query.get("country")).toBe("DE");
+
+      const old = await ebAccount("u-old", "hash-old");
+      expect(old.institutionCountry).toBeNull();
+      state.aspsps = [{ name: "NatWest", country: "GB", maximum_consent_validity: 15552000, psu_types: ["personal"] }];
+      await reconnectBankAccount(old.id);
+      expect(state.requests.filter((r) => r.path === "/aspsps").at(-1)?.query.get("country")).toBe("GB");
+    })
+  );
+
+  it(
+    "refuses a country outside the list before any provider is called",
+    asSignedInUser("test-sub", "t@t", async () => {
+      await savedCreds();
+      for (const bad of ["US", "gb", "", "GB&x=1", "../etc"]) {
+        await expect(listBankInstitutions("enable_banking", bad)).rejects.toThrow(/Pick a country/);
+        await expect(startBankConnection("enable_banking", bad, { id: "x", name: "x", transaction_total_days: 0, max_access_valid_for_days: 90 })).rejects.toThrow(/Pick a country/);
+      }
+      expect(state.requests).toHaveLength(0);
+    })
+  );
+
+  it(
+    "GoCardless gets the country too, and keeps it in its pending connection",
+    asSignedInUser("test-sub", "t@t", async () => {
+      process.env.GOCARDLESS_REDIRECT_URL = "http://localhost:3000/settings/bank-sync-callback";
+      gc.listInstitutions.mockResolvedValue([{ id: "SPK", name: "Sparkasse", transaction_total_days: 90, max_access_valid_for_days: 90 }]);
+      gc.createAgreement.mockResolvedValue({ id: "ag1", access_valid_for_days: 90 });
+      gc.createRequisition.mockResolvedValue({ id: "rq1", link: "https://bank.example/consent" });
+      expect((await listBankInstitutions("gocardless", "DE")).map((i) => i.id)).toEqual(["SPK"]);
+      expect(gc.listInstitutions).toHaveBeenLastCalledWith("DE");
+      await startBankConnection("gocardless", "DE", { id: "SPK", name: "Sparkasse", transaction_total_days: 90, max_access_valid_for_days: 90 });
+      expect(JSON.parse(jar.set.mock.calls.at(-1)![1])).toMatchObject({ institutionId: "SPK", institutionCountry: "DE" });
     })
   );
 
   it(
     "tells the user to set up Enable Banking first, and sends nothing",
     asSignedInUser("test-sub", "t@t", async () => {
-      await expect(listBankInstitutions("enable_banking")).rejects.toThrow(/application id and private key/);
-      await expect(startBankConnection("enable_banking", { id: "x", name: "x", transaction_total_days: 0, max_access_valid_for_days: 90 })).rejects.toThrow(/application id and private key/);
+      await expect(listBankInstitutions("enable_banking", "GB")).rejects.toThrow(/application id and private key/);
+      await expect(startBankConnection("enable_banking", "GB", { id: "x", name: "x", transaction_total_days: 0, max_access_valid_for_days: 90 })).rejects.toThrow(/application id and private key/);
       expect(state.requests).toHaveLength(0);
     })
   );
@@ -312,8 +407,8 @@ describe("starting a connection", () => {
   it(
     "refuses an unknown provider",
     asSignedInUser("test-sub", "t@t", async () => {
-      await expect(listBankInstitutions("mystery")).rejects.toThrow(/Unknown bank provider/);
-      await expect(startBankConnection("mystery", { id: "x", name: "x", transaction_total_days: 0, max_access_valid_for_days: 90 })).rejects.toThrow(/Unknown bank provider/);
+      await expect(listBankInstitutions("mystery", "GB")).rejects.toThrow(/Unknown bank provider/);
+      await expect(startBankConnection("mystery", "GB", { id: "x", name: "x", transaction_total_days: 0, max_access_valid_for_days: 90 })).rejects.toThrow(/Unknown bank provider/);
     })
   );
 
@@ -358,7 +453,7 @@ describe("the callback after the bank", () => {
   };
   async function pending(over: Record<string, unknown> = {}) {
     const { user } = await resolveCurrentUser();
-    jar.store.set(EB_PENDING_COOKIE, JSON.stringify({ userId: user.id, state: "st-1", institutionId: "NatWest", institutionName: "NatWest", validUntil: "2027-05-01T00:00:00.000Z", ...over }));
+    jar.store.set(EB_PENDING_COOKIE, JSON.stringify({ userId: user.id, state: "st-1", institutionId: "NatWest", institutionName: "NatWest", country: "GB", validUntil: "2027-05-01T00:00:00.000Z", ...over }));
   }
   const hit = (query: string) => callback(new Request(`http://0.0.0.0:3000/settings/enable-banking-callback?${query}`));
   const where = (res: Response) => new URL(res.headers.get("location")!);

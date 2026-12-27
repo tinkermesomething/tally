@@ -42,6 +42,8 @@ export type PendingConnection = {
   requisitionId: string;
   institutionId: string;
   institutionName: string;
+  /** Absent on a connection started before countries were stored. */
+  institutionCountry?: string;
   accessValidForDays: number;
 };
 

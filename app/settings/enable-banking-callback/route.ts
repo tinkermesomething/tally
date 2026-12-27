@@ -69,6 +69,7 @@ export async function GET(request: Request) {
         linked.push(await linkOrRenewBankAccount({
           provider: ENABLE_BANKING_PROVIDER,
           institutionId: pending.institutionId,
+          institutionCountry: pending.country,
           requisitionId: session.sessionId,
           externalAccountId: account.uid,
           stableAccountId: account.identificationHash,

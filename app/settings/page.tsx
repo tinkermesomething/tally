@@ -590,8 +590,8 @@ export default async function SettingsPage({
               <div className="space-y-2 border-t border-border pt-4">
                 <h2 className="text-sm font-medium">GoCardless API credentials</h2>
                 <p className="text-xs text-muted-foreground">
-                  One set, shared by every user&apos;s bank connections on this instance. For keys you already have: GoCardless no longer
-                  gives new personal accounts free access, so everyone else should use Enable Banking (Settings &gt; Bank sync).
+                  One set, shared by every user&apos;s bank connections on this instance. Use this if you already have GoCardless keys.
+                  Everyone else can set up Enable Banking instead (Settings &gt; Bank sync).
                 </p>
                 <GocardlessCredentialsForm configured={gocardlessConfigured} />
               </div>

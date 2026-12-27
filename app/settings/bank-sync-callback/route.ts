@@ -73,6 +73,7 @@ export async function GET() {
         await linkOrRenewBankAccount({
           provider: "gocardless",
           institutionId: pending.institutionId,
+          institutionCountry: pending.institutionCountry,
           requisitionId: pending.requisitionId,
           externalAccountId: accountId,
           displayName: `${pending.institutionName} - ${accountLabel}`,

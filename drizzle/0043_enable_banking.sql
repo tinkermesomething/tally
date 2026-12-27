@@ -5,4 +5,5 @@ CREATE TABLE `enable_banking_credentials` (
 	`updated_at` text DEFAULT (current_timestamp) NOT NULL
 );
 --> statement-breakpoint
-ALTER TABLE `bank_accounts` ADD `stable_account_id` text;
+ALTER TABLE `bank_accounts` ADD `stable_account_id` text;--> statement-breakpoint
+ALTER TABLE `bank_accounts` ADD `institution_country` text;

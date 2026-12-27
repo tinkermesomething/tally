@@ -128,6 +128,8 @@ export type EbPendingConnection = {
   state: string;
   institutionId: string;
   institutionName: string;
+  /** The country the bank was listed under. */
+  country: string;
   /** What we asked for. Used if the session response omits its own end date. */
   validUntil: string;
 };

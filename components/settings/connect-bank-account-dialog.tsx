@@ -12,6 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { listBankInstitutions, startBankConnection } from "@/app/settings/bank-sync-actions";
+import { BANK_COUNTRIES, DEFAULT_BANK_COUNTRY, bankCountryName } from "@/lib/bank-countries";
 
 type Institution = {
   id: string;
@@ -25,17 +26,18 @@ type Institution = {
 export function ConnectBankAccountDialog({ providers }: { providers: { id: string; label: string }[] }) {
   const [open, setOpen] = useState(false);
   const [provider, setProvider] = useState(providers[0]?.id ?? "");
+  const [country, setCountry] = useState<string>(DEFAULT_BANK_COUNTRY);
   const [institutions, setInstitutions] = useState<Institution[] | null>(null);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  function loadBanks(forProvider: string) {
+  function loadBanks(forProvider: string, forCountry: string) {
     setInstitutions(null);
     setError(null);
     startTransition(async () => {
       try {
-        setInstitutions(await listBankInstitutions(forProvider));
+        setInstitutions(await listBankInstitutions(forProvider, forCountry));
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load banks.");
       }
@@ -44,20 +46,26 @@ export function ConnectBankAccountDialog({ providers }: { providers: { id: strin
 
   function handleOpenChange(next: boolean) {
     setOpen(next);
-    if (next && institutions === null) loadBanks(provider);
+    if (next && institutions === null) loadBanks(provider, country);
   }
 
   function handleProviderChange(next: string) {
     setProvider(next);
     setSearch("");
-    loadBanks(next);
+    loadBanks(next, country);
+  }
+
+  function handleCountryChange(next: string) {
+    setCountry(next);
+    setSearch("");
+    loadBanks(provider, next);
   }
 
   function handleSelect(institution: Institution) {
     setError(null);
     startTransition(async () => {
       try {
-        const { link } = await startBankConnection(provider, institution);
+        const { link } = await startBankConnection(provider, country, institution);
         window.location.href = link;
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to start connection.");
@@ -107,6 +115,19 @@ export function ConnectBankAccountDialog({ providers }: { providers: { id: strin
               ))}
             </div>
           )}
+          <select
+            aria-label="Country"
+            value={country}
+            disabled={pending}
+            onChange={(e) => handleCountryChange(e.target.value)}
+            className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+          >
+            {BANK_COUNTRIES.map((code) => (
+              <option key={code} value={code}>
+                {bankCountryName(code)}
+              </option>
+            ))}
+          </select>
           <Input
             placeholder="Search banks..."
             value={search}
@@ -117,7 +138,9 @@ export function ConnectBankAccountDialog({ providers }: { providers: { id: strin
           ) : (
             <div className="max-h-72 space-y-1 overflow-y-auto">
               {filtered?.length === 0 && (
-                <p className="text-sm text-muted-foreground">No banks match that search.</p>
+                <p className="text-sm text-muted-foreground">
+                  {search ? "No banks match that search." : "This provider lists no banks for that country."}
+                </p>
               )}
               {filtered?.map((institution) => (
                 <button

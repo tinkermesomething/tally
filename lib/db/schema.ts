@@ -537,6 +537,10 @@ export const bankAccounts = sqliteTable("bank_accounts", {
   // account from a new one; this (their identification_hash) can. Null for
   // GoCardless, whose externalAccountId is already stable.
   stableAccountId: text("stable_account_id"),
+  // Two-letter country the bank was listed under, needed to find it again when
+  // the user renews consent. Null means GB: every account linked before this
+  // column existed was listed under GB, the only country offered then.
+  institutionCountry: text("institution_country"),
 });
 
 /** A single staged bank transaction, before (or instead of) becoming a real

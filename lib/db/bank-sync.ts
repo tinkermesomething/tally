@@ -19,6 +19,7 @@ import {
   savingsEntries,
 } from "./schema";
 import { providerFor } from "../bank-providers";
+import { currentUserConn } from "./context";
 import {
   validateConditions,
   allConditionsMatch,
@@ -40,6 +41,7 @@ export async function addBankAccount(input: {
   displayName: string;
   consentExpiresAt: Date;
   stableAccountId?: string;
+  institutionCountry?: string;
 }) {
   const [created] = await db.insert(bankAccounts).values(input).returning();
   return created;
@@ -112,6 +114,8 @@ export async function linkOrRenewBankAccount(input: {
    * (Enable Banking does). Matching on it keeps a renewed account from being
    * linked a second time. */
   stableAccountId?: string;
+  /** The country the bank was listed under, kept to find it again on renewal. */
+  institutionCountry?: string;
 }) {
   const existing = await db.query.bankAccounts.findFirst({
     where: input.stableAccountId
@@ -123,6 +127,7 @@ export async function linkOrRenewBankAccount(input: {
       .update(bankAccounts)
       .set({
         externalAccountId: input.externalAccountId,
+        ...(input.institutionCountry ? { institutionCountry: input.institutionCountry } : {}),
         requisitionId: input.requisitionId,
         consentExpiresAt: input.consentExpiresAt,
         displayName: input.displayName,
@@ -202,17 +207,22 @@ export type SyncResult =
  * sync is isolated so one failure is reported, not thrown, letting the
  * loop continue. */
 export function syncAllBankAccounts(): Promise<SyncResult[]> {
-  // One pass at a time across BOTH callers (the scheduler and the manual API
-  // endpoint): a second caller joins the pass already running instead of
-  // starting another, which would spend GoCardless's tiny per-account daily
-  // quota twice for the same data.
-  syncInFlight ??= syncEachAccount().finally(() => {
-    syncInFlight = null;
-  });
-  return syncInFlight;
+  // One pass at a time per user across BOTH callers (the scheduler and the
+  // manual API endpoint): a second caller joins the pass already running
+  // instead of starting another, which would spend GoCardless's tiny
+  // per-account daily quota twice for the same data. Per user, not per
+  // process: a pass is that user's accounts and credentials, so another
+  // user's caller must never join it.
+  const owner = currentUserConn();
+  let pass = syncInFlight.get(owner);
+  if (!pass) {
+    pass = syncEachAccount().finally(() => syncInFlight.delete(owner));
+    syncInFlight.set(owner, pass);
+  }
+  return pass;
 }
 
-let syncInFlight: Promise<SyncResult[]> | null = null;
+const syncInFlight = new WeakMap<object, Promise<SyncResult[]>>();
 
 async function syncEachAccount(): Promise<SyncResult[]> {
   // CSV-only accounts have nothing to sync from.
