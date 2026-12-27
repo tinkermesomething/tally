@@ -12,7 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { listBankInstitutions, startBankConnection } from "@/app/settings/bank-sync-actions";
-import { BANK_COUNTRIES, DEFAULT_BANK_COUNTRY, bankCountryName } from "@/lib/bank-countries";
+import { DEFAULT_BANK_COUNTRY, bankCountriesFor, bankCountryName } from "@/lib/bank-countries";
 
 type Institution = {
   id: string;
@@ -21,12 +21,25 @@ type Institution = {
   max_access_valid_for_days: number;
 };
 
+/** The country to show first: the default when the provider covers it, else the
+ * first country by name. */
+function startCountry(provider: string): string {
+  const list = bankCountriesFor(provider);
+  return list.includes(DEFAULT_BANK_COUNTRY) ? DEFAULT_BANK_COUNTRY : (countryOptions(provider)[0]?.code ?? DEFAULT_BANK_COUNTRY);
+}
+
+function countryOptions(provider: string) {
+  return bankCountriesFor(provider)
+    .map((code) => ({ code, name: bankCountryName(code) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** `providers` lists only the ones that are set up, so every choice shown here
  * can actually connect. With none set up the button explains what to do. */
 export function ConnectBankAccountDialog({ providers }: { providers: { id: string; label: string }[] }) {
   const [open, setOpen] = useState(false);
   const [provider, setProvider] = useState(providers[0]?.id ?? "");
-  const [country, setCountry] = useState<string>(DEFAULT_BANK_COUNTRY);
+  const [country, setCountry] = useState<string>(() => startCountry(providers[0]?.id ?? ""));
   const [institutions, setInstitutions] = useState<Institution[] | null>(null);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -50,9 +63,13 @@ export function ConnectBankAccountDialog({ providers }: { providers: { id: strin
   }
 
   function handleProviderChange(next: string) {
+    // A provider covers different countries (Enable Banking has no UK banks), so
+    // keep the country only when the new provider offers it.
+    const nextCountry = bankCountriesFor(next).includes(country) ? country : startCountry(next);
     setProvider(next);
+    setCountry(nextCountry);
     setSearch("");
-    loadBanks(next, country);
+    loadBanks(next, nextCountry);
   }
 
   function handleCountryChange(next: string) {
@@ -122,9 +139,9 @@ export function ConnectBankAccountDialog({ providers }: { providers: { id: strin
             onChange={(e) => handleCountryChange(e.target.value)}
             className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
           >
-            {BANK_COUNTRIES.map((code) => (
+            {countryOptions(provider).map(({ code, name }) => (
               <option key={code} value={code}>
-                {bankCountryName(code)}
+                {name}
               </option>
             ))}
           </select>

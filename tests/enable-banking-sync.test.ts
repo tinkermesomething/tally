@@ -71,7 +71,7 @@ const savedCreds = () => setEnableBankingCredentials(APP_ID, keys.privateKeyPem)
 const ebAccount = async (externalAccountId = "u1", stableAccountId: string | undefined = "hash-1", lastSyncedAt: Date | null = null) => {
   const [a] = await db
     .insert(bankAccounts)
-    .values({ provider: "enable_banking", institutionId: "NatWest", requisitionId: "sess-0", externalAccountId, stableAccountId, displayName: "NatWest - Current", consentExpiresAt: new Date(Date.now() + 1e9), lastSyncedAt })
+    .values({ provider: "enable_banking", institutionId: "AIB", requisitionId: "sess-0", externalAccountId, stableAccountId, displayName: "AIB - Current", consentExpiresAt: new Date(Date.now() + 1e9), lastSyncedAt })
     .returning();
   return a;
 };
@@ -223,7 +223,7 @@ describe("syncing an Enable Banking account", () => {
 
 describe("renewing consent", () => {
   const link = (over: Partial<Parameters<typeof linkOrRenewBankAccount>[0]> = {}) =>
-    linkOrRenewBankAccount({ provider: "enable_banking", institutionId: "NatWest", requisitionId: "sess-2", externalAccountId: "u-new", stableAccountId: "hash-1", displayName: "NatWest - Current", consentExpiresAt: new Date("2027-06-20T00:00:00Z"), ...over });
+    linkOrRenewBankAccount({ provider: "enable_banking", institutionId: "AIB", requisitionId: "sess-2", externalAccountId: "u-new", stableAccountId: "hash-1", displayName: "AIB - Current", consentExpiresAt: new Date("2027-06-20T00:00:00Z"), ...over });
 
   it("updates the same row when the bank hands out a new account id, because the stable hash matches", async () => {
     const old = await ebAccount("u-old", "hash-1", new Date("2026-12-01T00:00:00Z"));
@@ -273,12 +273,12 @@ describe("starting a connection", () => {
     asSignedInUser("test-sub", "t@t", async () => {
       await savedCreds();
       state.aspsps = [
-        { name: "NatWest", country: "GB", maximum_consent_validity: 15552000, psu_types: ["personal"] },
-        { name: "Barclays", country: "GB", maximum_consent_validity: 7776000, psu_types: ["personal"] },
+        { name: "Bank of Ireland", country: "IE", maximum_consent_validity: 7776000, psu_types: ["personal"] },
+        { name: "AIB", country: "IE", maximum_consent_validity: 15552000, psu_types: ["personal"] },
       ];
-      expect(await listBankInstitutions("enable_banking", "GB")).toEqual([
-        { id: "Barclays", name: "Barclays", transaction_total_days: 0, max_access_valid_for_days: 90 },
-        { id: "NatWest", name: "NatWest", transaction_total_days: 0, max_access_valid_for_days: 180 },
+      expect(await listBankInstitutions("enable_banking", "IE")).toEqual([
+        { id: "AIB", name: "AIB", transaction_total_days: 0, max_access_valid_for_days: 180 },
+        { id: "Bank of Ireland", name: "Bank of Ireland", transaction_total_days: 0, max_access_valid_for_days: 90 },
       ]);
     })
   );
@@ -287,13 +287,13 @@ describe("starting a connection", () => {
     "asks the bank for a consent just under its maximum, sets the cookie, and returns the bank's link",
     asSignedInUser("test-sub", "t@t", async () => {
       await savedCreds();
-      state.aspsps = [{ name: "NatWest", country: "GB", maximum_consent_validity: 15552000, psu_types: ["personal"] }];
+      state.aspsps = [{ name: "AIB", country: "IE", maximum_consent_validity: 15552000, psu_types: ["personal"] }];
       const before = Date.now();
-      const out = await startBankConnection("enable_banking", "GB", { id: "NatWest", name: "NatWest", transaction_total_days: 0, max_access_valid_for_days: 180 });
+      const out = await startBankConnection("enable_banking", "IE", { id: "AIB", name: "AIB", transaction_total_days: 0, max_access_valid_for_days: 180 });
       expect(out).toEqual({ link: "https://auth.example/ais/start?sessionid=abc" });
 
       const auth = state.requests.find((r) => r.path === "/auth")!.body as { access: { valid_until: string }; aspsp: unknown; state: string; redirect_url: string; psu_type: string };
-      expect(auth.aspsp).toEqual({ name: "NatWest", country: "GB" });
+      expect(auth.aspsp).toEqual({ name: "AIB", country: "IE" });
       expect(auth.psu_type).toBe("personal");
       expect(auth.redirect_url).toBe("https://tally.test/settings/enable-banking-callback");
       const asked = new Date(auth.access.valid_until).getTime();
@@ -303,7 +303,7 @@ describe("starting a connection", () => {
       const [name, value, options] = jar.set.mock.calls.at(-1)!;
       expect(name).toBe(EB_PENDING_COOKIE);
       const { user } = await resolveCurrentUser();
-      expect(JSON.parse(value)).toMatchObject({ userId: user.id, state: auth.state, institutionId: "NatWest", institutionName: "NatWest", country: "GB" });
+      expect(JSON.parse(value)).toMatchObject({ userId: user.id, state: auth.state, institutionId: "AIB", institutionName: "AIB", country: "IE" });
       expect(options).toMatchObject({ httpOnly: true, sameSite: "lax", maxAge: 900 });
     })
   );
@@ -312,9 +312,9 @@ describe("starting a connection", () => {
     "takes the consent length from the bank's own entry, not from the browser, so a tampered value cannot overshoot the maximum",
     asSignedInUser("test-sub", "t@t", async () => {
       await savedCreds();
-      state.aspsps = [{ name: "Short Bank", country: "GB", maximum_consent_validity: 7776000, psu_types: ["personal"] }];
+      state.aspsps = [{ name: "Short Bank", country: "IE", maximum_consent_validity: 7776000, psu_types: ["personal"] }];
       const before = Date.now();
-      await startBankConnection("enable_banking", "GB", { id: "Short Bank", name: "Short Bank", transaction_total_days: 0, max_access_valid_for_days: 9999 });
+      await startBankConnection("enable_banking", "IE", { id: "Short Bank", name: "Short Bank", transaction_total_days: 0, max_access_valid_for_days: 9999 });
       const asked = new Date((state.requests.find((r) => r.path === "/auth")!.body as { access: { valid_until: string } }).access.valid_until).getTime();
       expect(asked).toBeLessThan(before + 90 * 86400_000);
     })
@@ -325,7 +325,7 @@ describe("starting a connection", () => {
     asSignedInUser("test-sub", "t@t", async () => {
       await savedCreds();
       state.aspsps = [];
-      await expect(startBankConnection("enable_banking", "GB", { id: "Ghost", name: "Ghost", transaction_total_days: 0, max_access_valid_for_days: 90 })).rejects.toThrow(/not available any more/);
+      await expect(startBankConnection("enable_banking", "IE", { id: "Ghost", name: "Ghost", transaction_total_days: 0, max_access_valid_for_days: 90 })).rejects.toThrow(/not available any more/);
       expect(state.requests.some((r) => r.path === "/auth")).toBe(false);
     })
   );
@@ -352,7 +352,7 @@ describe("starting a connection", () => {
   );
 
   it(
-    "renews through the country the account was linked under, and GB for one linked before countries were stored",
+    "renews through the country the account was linked under",
     asSignedInUser("test-sub", "t@t", async () => {
       await savedCreds();
       state.aspsps = [{ name: "Sparkasse", country: "DE", maximum_consent_validity: 15552000, psu_types: ["personal"] }];
@@ -361,11 +361,13 @@ describe("starting a connection", () => {
       await reconnectBankAccount(de.id);
       expect(state.requests.filter((r) => r.path === "/aspsps").at(-1)?.query.get("country")).toBe("DE");
 
+      // No Enable Banking account can lack a country (it is stored from day one),
+      // and the old GB default is a country Enable Banking does not cover.
       const old = await ebAccount("u-old", "hash-old");
       expect(old.institutionCountry).toBeNull();
-      state.aspsps = [{ name: "NatWest", country: "GB", maximum_consent_validity: 15552000, psu_types: ["personal"] }];
-      await reconnectBankAccount(old.id);
-      expect(state.requests.filter((r) => r.path === "/aspsps").at(-1)?.query.get("country")).toBe("GB");
+      const before = state.requests.length;
+      await expect(reconnectBankAccount(old.id)).rejects.toThrow(/not in the provider's list/);
+      expect(state.requests).toHaveLength(before);
     })
   );
 
@@ -373,7 +375,8 @@ describe("starting a connection", () => {
     "refuses a country outside the list before any provider is called",
     asSignedInUser("test-sub", "t@t", async () => {
       await savedCreds();
-      for (const bad of ["US", "gb", "", "GB&x=1", "../etc"]) {
+      // GB is a bad country for Enable Banking: it has no UK banks.
+      for (const bad of ["US", "gb", "GB", "", "DE&x=1", "../etc"]) {
         await expect(listBankInstitutions("enable_banking", bad)).rejects.toThrow(/Pick a country/);
         await expect(startBankConnection("enable_banking", bad, { id: "x", name: "x", transaction_total_days: 0, max_access_valid_for_days: 90 })).rejects.toThrow(/Pick a country/);
       }
@@ -398,8 +401,8 @@ describe("starting a connection", () => {
   it(
     "tells the user to set up Enable Banking first, and sends nothing",
     asSignedInUser("test-sub", "t@t", async () => {
-      await expect(listBankInstitutions("enable_banking", "GB")).rejects.toThrow(/application id and private key/);
-      await expect(startBankConnection("enable_banking", "GB", { id: "x", name: "x", transaction_total_days: 0, max_access_valid_for_days: 90 })).rejects.toThrow(/application id and private key/);
+      await expect(listBankInstitutions("enable_banking", "IE")).rejects.toThrow(/application id and private key/);
+      await expect(startBankConnection("enable_banking", "IE", { id: "x", name: "x", transaction_total_days: 0, max_access_valid_for_days: 90 })).rejects.toThrow(/application id and private key/);
       expect(state.requests).toHaveLength(0);
     })
   );
@@ -407,8 +410,8 @@ describe("starting a connection", () => {
   it(
     "refuses an unknown provider",
     asSignedInUser("test-sub", "t@t", async () => {
-      await expect(listBankInstitutions("mystery", "GB")).rejects.toThrow(/Unknown bank provider/);
-      await expect(startBankConnection("mystery", "GB", { id: "x", name: "x", transaction_total_days: 0, max_access_valid_for_days: 90 })).rejects.toThrow(/Unknown bank provider/);
+      await expect(listBankInstitutions("mystery", "IE")).rejects.toThrow(/Unknown bank provider/);
+      await expect(startBankConnection("mystery", "IE", { id: "x", name: "x", transaction_total_days: 0, max_access_valid_for_days: 90 })).rejects.toThrow(/Unknown bank provider/);
     })
   );
 
@@ -417,9 +420,10 @@ describe("starting a connection", () => {
     asSignedInUser("test-sub", "t@t", async () => {
       await savedCreds();
       const a = await ebAccount();
-      state.aspsps = [{ name: "NatWest", country: "GB", maximum_consent_validity: 15552000, psu_types: ["personal"] }];
+      await db.update(bankAccounts).set({ institutionCountry: "IE" }).where(eq(bankAccounts.id, a.id));
+      state.aspsps = [{ name: "AIB", country: "IE", maximum_consent_validity: 15552000, psu_types: ["personal"] }];
       expect(await reconnectBankAccount(a.id)).toEqual({ link: "https://auth.example/ais/start?sessionid=abc" });
-      expect((state.requests.find((r) => r.path === "/auth")!.body as { aspsp: unknown }).aspsp).toEqual({ name: "NatWest", country: "GB" });
+      expect((state.requests.find((r) => r.path === "/auth")!.body as { aspsp: unknown }).aspsp).toEqual({ name: "AIB", country: "IE" });
     })
   );
 
@@ -453,7 +457,7 @@ describe("the callback after the bank", () => {
   };
   async function pending(over: Record<string, unknown> = {}) {
     const { user } = await resolveCurrentUser();
-    jar.store.set(EB_PENDING_COOKIE, JSON.stringify({ userId: user.id, state: "st-1", institutionId: "NatWest", institutionName: "NatWest", country: "GB", validUntil: "2027-05-01T00:00:00.000Z", ...over }));
+    jar.store.set(EB_PENDING_COOKIE, JSON.stringify({ userId: user.id, state: "st-1", institutionId: "AIB", institutionName: "AIB", country: "IE", validUntil: "2027-05-01T00:00:00.000Z", ...over }));
   }
   const hit = (query: string) => callback(new Request(`http://0.0.0.0:3000/settings/enable-banking-callback?${query}`));
   const where = (res: Response) => new URL(res.headers.get("location")!);
@@ -502,8 +506,8 @@ describe("the callback after the bank", () => {
       expect(where(res).pathname + where(res).search).toBe("/settings?tab=bank-sync&connected=2");
       const rows = await db.select().from(bankAccounts);
       expect(rows.map((r) => [r.provider, r.institutionId, r.requisitionId, r.externalAccountId, r.stableAccountId, r.displayName]).sort()).toEqual([
-        ["enable_banking", "NatWest", "sess-1", "u1", "hash-1", "NatWest - Current"],
-        ["enable_banking", "NatWest", "sess-1", "u2", "hash-2", "NatWest - A Person"],
+        ["enable_banking", "AIB", "sess-1", "u1", "hash-1", "AIB - Current"],
+        ["enable_banking", "AIB", "sess-1", "u2", "hash-2", "AIB - A Person"],
       ]);
       expect(rows.every((r) => r.consentExpiresAt.toISOString() === "2027-06-20T10:00:00.000Z")).toBe(true);
       expect(jar.delete).toHaveBeenCalledWith(EB_PENDING_COOKIE);
@@ -520,7 +524,7 @@ describe("the callback after the bank", () => {
       ];
       await pending();
       await hit("code=good-code&state=st-1");
-      expect((await db.select().from(bankAccounts)).map((r) => r.displayName).sort()).toEqual(["NatWest - A Person (1)", "NatWest - A Person (2)"]);
+      expect((await db.select().from(bankAccounts)).map((r) => r.displayName).sort()).toEqual(["AIB - A Person (1)", "AIB - A Person (2)"]);
     })
   );
 

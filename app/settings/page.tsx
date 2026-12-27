@@ -479,8 +479,9 @@ export default async function SettingsPage({
               <h2 className="text-sm font-medium">Linked accounts</h2>
               <ConnectBankAccountDialog
                 providers={[
-                  ...(enableBankingConfigured ? [{ id: ENABLE_BANKING_PROVIDER, label: "Enable Banking" }] : []),
+                  // GoCardless first: it is the one that reaches UK banks.
                   ...(gocardlessConfigured ? [{ id: GOCARDLESS_PROVIDER, label: "GoCardless" }] : []),
+                  ...(enableBankingConfigured ? [{ id: ENABLE_BANKING_PROVIDER, label: "Enable Banking" }] : []),
                 ]}
               />
             </div>
@@ -507,7 +508,7 @@ export default async function SettingsPage({
           <div className="space-y-2 border-t border-border pt-4">
             <h2 className="text-sm font-medium">Enable Banking</h2>
             <p className="text-xs text-muted-foreground">
-              Free for personal use, and covers UK and EU banks. It reaches only the accounts you link yourself, so each person sets up their own.
+              Free for personal use. It covers banks in the EU and EEA, not the UK. It reaches only the accounts you link yourself, so each person sets up their own.
             </p>
             <EnableBankingCredentialsForm configured={enableBankingConfigured} redirectUrl={safeEnableBankingRedirectUrl()} />
           </div>

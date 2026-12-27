@@ -18,7 +18,7 @@
 | For | One person, on their own computer | A household, on a server you run |
 | Install | Download an installer from [Releases](https://github.com/tinkermesomething/tally/releases/latest) | `docker compose up -d` ([steps](#self-host)) |
 | Accounts | One local user, no login | Several people, each signs in with your OIDC provider |
-| Bank sync | No. Import CSV files | Yes (EU/UK banks) |
+| Bank sync | No. Import CSV files | Yes (EEA banks; UK banks only with existing GoCardless keys) |
 | Household sharing | No | Yes |
 | Your data | A folder on your computer, encrypted, key in your system keychain | Your server, one encrypted SQLite file per account |
 
@@ -34,9 +34,14 @@ Tally started as a replacement for a spreadsheet that had outgrown itself: a mon
 
 It's built for one household (or one person) at a time, run on hardware you own. It is **not** a business accounting tool - no invoicing, no tax reporting, no multi-entity support, no double-entry bookkeeping. If you need any of that, Tally isn't it.
 
-**Bank sync is EU/UK-only.** It connects through [Enable Banking](https://enablebanking.com) (free for personal use) or, if you already have keys, [GoCardless Bank Account Data](https://gocardless.com/bank-account-data/). You pick the country when you connect (any EU country, the UK, Norway, Iceland or Liechtenstein), and a provider lists the banks it covers there. Both only reach banks on the EU/UK Open Banking (PSD2) network - there's no path to US, Canadian, or other banks outside that network, and that's not a Tally limitation to fix, it's the scope of the providers it integrates with. Everywhere else, CSV import covers the gap. The budgeting itself (currencies, categories, reports) isn't region-locked at all - only automatic bank sync is.
+**Bank sync is Europe-only, and the UK is the weak spot.** Tally connects to banks through two providers, and each person's accounts use whichever one reaches their bank:
 
-Enable Banking's free personal mode only reaches accounts you link yourself, so each person registers their own application there and pastes its id and private key into Settings > Bank sync (see [Enable Banking setup](#enable-banking-setup)). The two providers work side by side: each linked account remembers which one it uses.
+- [Enable Banking](https://enablebanking.com) is free for personal use and covers the 30 countries of the European Economic Area (the EU, Norway, Iceland, Liechtenstein). **It has no UK banks.**
+- [GoCardless Bank Account Data](https://gocardless.com/bank-account-data/) covers the UK and the EEA, but it stopped accepting new accounts in July 2025. It only works for people who already have keys.
+
+So in the UK, bank sync is available only if you already have GoCardless keys. Everyone else imports CSV or PDF statements, which work for any bank anywhere. There is no path to US, Canadian or other banks outside these networks, and that is not a Tally limitation to fix, it is the scope of the providers it integrates with. The budgeting itself (currencies, categories, reports) isn't region-locked at all - only automatic bank sync is.
+
+Enable Banking's free personal mode only reaches accounts you link yourself, so each person registers their own application there and pastes its id and private key into Settings > Bank sync (see [Enable Banking setup](#enable-banking-setup)). The two providers work side by side: each linked account remembers which one it uses, and you pick the country when you connect.
 
 <p align="center">
   <img src="docs/screenshots/11-reports-trend.png" alt="Reports: spend trend over the year, stacked by category">
@@ -126,8 +131,8 @@ Enable Banking's free personal mode only reaches accounts you link yourself, so 
 - **Net worth**: assets and linked bank accounts combined into one figure, tracked over time with a trend chart
 - **Bills**: recurring bills with a due day, auto-populated into the grid each month so they're never forgotten
 - **Reports**: category spend grouped and charted by year/month - budgeted vs. spent, compare (its total counts overspend only, so a saving elsewhere can't hide an overspend), trend, variance - exportable to PDF (landscape by default) for the whole page or a single panel
-- **Bank sync** (EU/UK only - see above): connects real accounts via Enable Banking (each person's own application, set up in Settings > Bank sync) or GoCardless Bank Account Data (one shared credential pair, admin-managed in Settings > Admin), stages imported transactions for review, auto-categorizes via explicit rules plus a learned-pattern fallback, flags possible duplicates against manual entries (suggestion only, never automatic); unsettled pending transactions can be "pencilled in" as a guess before they clear
-- **CSV and PDF import**: for any account bank sync can't reach - including every bank outside the EU/UK - or for backfilling history. A PDF statement is read on your own machine or server, never sent anywhere, and is only trusted if it adds up (see [PDF statements](#pdf-statements))
+- **Bank sync** (Europe only, UK only with existing GoCardless keys - see above): connects real accounts via Enable Banking (each person's own application, set up in Settings > Bank sync) or GoCardless Bank Account Data (one shared credential pair, admin-managed in Settings > Admin), stages imported transactions for review, auto-categorizes via explicit rules plus a learned-pattern fallback, flags possible duplicates against manual entries (suggestion only, never automatic); unsettled pending transactions can be "pencilled in" as a guess before they clear
+- **CSV and PDF import**: for any account bank sync can't reach - including every UK bank without GoCardless keys and every bank outside Europe - or for backfilling history. A PDF statement is read on your own machine or server, never sent anywhere, and is only trusted if it adds up (see [PDF statements](#pdf-statements))
 - **Ingest folder**: drop a bank CSV or PDF into a folder named after the account and Tally imports it, when the app opens (desktop) or every 15 minutes (self-hosted). See [Ingest folder](#ingest-folder)
 - **Backups**: automatic scheduled backups (admin-configured folder/password), plus every account gets its own scoped "download/restore my data" pair
 - **Accounts**: invite people by email. The very first admin is whoever first signs in with the address set as `ALLOWED_EMAIL` - that account is permanent and can never be disabled by anyone, even another admin, so a config mistake elsewhere can't lock everyone out. Anyone else becomes an admin only if your OIDC provider puts them in a group claim called `admin` (configurable via `OIDC_ADMIN_GROUP` if you already use that name for something else; optional either way - most single-household setups never need this); admin status is re-checked on every sign-in, so a group change at the provider takes effect on that person's next login. Admins can also disable/delete an account (a non-admin can delete their own; an admin can't self-delete) and re-link a broken OIDC identity; a profile picture is generated from initials by default, or upload/link your own image (10MB cap)
@@ -163,7 +168,7 @@ Migrations run automatically on boot - no separate migrate step needed, includin
 
 ### Enable Banking setup
 
-Do this once per person who wants bank sync. It takes about 10 minutes. It is free for personal use, and the application can only reach accounts its owner links.
+Do this once per person who wants bank sync. It takes about 10 minutes. It is free for personal use, and the application can only reach accounts its owner links. It covers banks in the EEA only: no UK banks.
 
 1. Sign in at [enablebanking.com/sign-in](https://enablebanking.com/sign-in/) and register a new application in the **production** environment. In the form, choose "Generate in the browser" and export the private key, or make your own with `openssl genrsa -out private.key 4096` and upload a certificate for it.
 2. Set the application's redirect URL to `https://<your tally address>/settings/enable-banking-callback`. It must match `ENABLE_BANKING_REDIRECT_URL`, or the origin of `GOCARDLESS_REDIRECT_URL` if that is all you set.

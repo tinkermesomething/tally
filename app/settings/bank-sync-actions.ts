@@ -28,7 +28,7 @@ import {
   type EbPendingConnection,
 } from "@/lib/enable-banking";
 import { ENABLE_BANKING_PROVIDER, GOCARDLESS_PROVIDER } from "@/lib/bank-provider-names";
-import { DEFAULT_BANK_COUNTRY, isBankCountry } from "@/lib/bank-countries";
+import { DEFAULT_BANK_COUNTRY, bankCountriesFor, isBankCountryFor } from "@/lib/bank-countries";
 import { setGocardlessCredentials, clearGocardlessCredentials } from "@/lib/db/gocardless-credentials";
 import {
   getEnableBankingCredentials,
@@ -48,9 +48,10 @@ async function requireEnableBankingCredentials() {
 }
 
 /** Both providers list banks per country. A country the client sends is checked
- * here, so nothing else reaches a provider's URL. */
-function checkedCountry(country: unknown): string {
-  if (!isBankCountry(country)) throw new Error("Pick a country from the list.");
+ * here against what THAT provider covers, so nothing else reaches its URL. */
+function checkedCountry(provider: string, country: unknown): string {
+  if (bankCountriesFor(provider).length === 0) throw new Error(`Unknown bank provider "${provider}".`);
+  if (!isBankCountryFor(provider, country)) throw new Error("Pick a country from the list.");
   return country;
 }
 
@@ -102,11 +103,11 @@ export async function archiveLinkedBankAccount(id: number) {
 }
 
 export async function listBankInstitutions(provider: string, country: string) {
-  return requireSession(async () => (await institutionsFor(provider, checkedCountry(country))).sort((a, b) => a.name.localeCompare(b.name)));
+  return requireSession(async () => (await institutionsFor(provider, checkedCountry(provider, country))).sort((a, b) => a.name.localeCompare(b.name)));
 }
 
 export async function startBankConnection(provider: string, country: string, institution: Institution): Promise<{ link: string }> {
-  return requireSession((user) => beginConsent(user, provider, checkedCountry(country), institution));
+  return requireSession((user) => beginConsent(user, provider, checkedCountry(provider, country), institution));
 }
 
 /** Renews the access of a linked account, without picking the bank again. The
@@ -118,8 +119,10 @@ export async function reconnectBankAccount(id: number): Promise<{ link: string }
     if (!account || account.provider === CSV_PROVIDER) throw new Error("That account has no bank connection to renew.");
     // Linked before countries were stored: they were all listed under GB.
     const country = account.institutionCountry ?? DEFAULT_BANK_COUNTRY;
+    const notListed = "Your bank is not in the provider's list any more. Use Connect account instead.";
+    if (!isBankCountryFor(account.provider, country)) throw new Error(notListed);
     const institution = (await institutionsFor(account.provider, country)).find((i) => i.id === account.institutionId);
-    if (!institution) throw new Error("Your bank is not in the provider's list any more. Use Connect account instead.");
+    if (!institution) throw new Error(notListed);
     return beginConsent(user, account.provider, country, institution);
   });
 }
